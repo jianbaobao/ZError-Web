@@ -92,12 +92,13 @@ chmod 700 "$DATA_DIR"
 rm -f /dev/shm/xkbcomp 2>/dev/null || true
 
 # Expand the AppImage once so the first page load is fast.
-if [ ! -x "$DATA_DIR/app/AppRun" ]; then
+APP_VERSION="$(cat "$PREFIX/VERSION" 2>/dev/null || echo 2.3.1)"
+if [ ! -x "$DATA_DIR/app/AppRun" ] || [ "$(cat "$DATA_DIR/app/.version" 2>/dev/null)" != "$APP_VERSION" ]; then
   log "展开 ZError 运行文件（约 10 秒）..."
   if ( cd "$DATA_DIR" && "$PREFIX/App/ZError.AppImage" --appimage-extract >/dev/null 2>&1 ); then
     rm -rf "$DATA_DIR/app"
     mv "$DATA_DIR/squashfs-root" "$DATA_DIR/app"
-    printf '%s\n' "$(cat "$PREFIX/VERSION" 2>/dev/null || echo 2.3.1)" >"$DATA_DIR/app/.version"
+    printf '%s\n' "$APP_VERSION" >"$DATA_DIR/app/.version"
     chown -R "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR/app"
   else
     warn "展开失败，首次启动时会自动重试。"

@@ -1,0 +1,56 @@
+ZError 题库 · Web 版安装说明
+=================================
+
+GitHub 项目：https://github.com/jianbaobao/ZError-Web
+Releases：   https://github.com/jianbaobao/ZError-Web/releases/latest
+
+一、Linux 服务器一键安装（Debian / Ubuntu，x86_64）
+---------------------------------------------------
+在服务器上执行：
+
+  curl -fsSL https://github.com/jianbaobao/ZError-Web/releases/latest/download/install-remote.sh | sudo bash
+
+安装完成后会显示：
+
+  访问地址: http://服务器IP:6080/
+  访问密码: 随机生成的密码
+
+也可以用本地文件安装：
+
+  sudo ./ZError-Web-linux-x86_64.run --port 6080 --password 你的密码
+
+管理命令：
+
+  sudo systemctl status zerror-web
+  sudo systemctl restart zerror-web
+  sudo zerror-web passwd
+  sudo zerror-web logs
+
+二、飞牛 fnOS 安装
+------------------
+1. 下载 zerror-fnos-x86.fpk
+2. 飞牛「应用中心 → 手动安装」选择该文件
+3. 安装向导里设置网页访问密码（默认 zerror，建议修改）
+4. 安装完成后点桌面「ZError 题库」图标
+5. 首次启动约 10-20 秒展开运行文件，之后秒开
+
+三、使用提示
+------------
+- 打开页面后输入安装时设置的密码
+- 在 ZError「设置 → 模型设置」里填 API Key
+- 首页点「启动」启动答题服务
+- 如需 OCS 访问：ZError 设置里开启「局域网访问」，默认端口 3000，
+  OCS 题库地址填 http://NAS或服务器IP:3000/query，并放行 3000 端口
+- 导入题库文件：点页面右下角「上传文件」，上传后在 ZError 文件选择框
+  按 Ctrl+L 输入页面显示的上传目录
+- 中文输入：在本地复制后通过 noVNC 左侧「剪贴板」粘贴
+
+四、文件说明
+------------
+dist/ZError-Web-linux-x86_64.run        Linux 自解压安装程序（推荐）
+dist/zerror-fnos-x86.fpk                飞牛 fnOS 应用包
+dist/zerror-web-linux-x86_64.tar.gz     透明安装包（install.sh + bundle）
+dist/install-remote.sh                  在线一键安装脚本
+dist/SHA256SUMS                         校验和
+
+源码与文档见 README.md。
