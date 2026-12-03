@@ -1,0 +1,7 @@
+﻿* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+runtime/zerror-web text eol=lf
+fnos/zerror/cmd/* text eol=lf
+fnos/zerror/app/ui/config text eol=lf
+runtime/etc/fonts/fonts.conf text eol=lf
