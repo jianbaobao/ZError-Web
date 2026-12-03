@@ -143,15 +143,34 @@ APP_WATCH_PID=$!
 # Wait for the real application window and make it fill the virtual screen.
 echo "[launch] waiting for ZError window"
 WINDOW=""
-for _ in $(seq 1 90); do
-  sleep 1
-  for candidate in $(xdotool search --name "ZError" 2>/dev/null); do
-    eval "$(xdotool getwindowgeometry --shell "$candidate" 2>/dev/null)" || continue
+find_window() {
+  local w
+  for w in $(xdotool search --name "ZError" 2>/dev/null); do
+    eval "$(xdotool getwindowgeometry --shell "$w" 2>/dev/null)" || continue
     if [ "${WIDTH:-0}" -ge 640 ] && [ "${HEIGHT:-0}" -ge 480 ]; then
-      WINDOW="$candidate"
-      break 2
+      echo "$w"
+      return 0
     fi
   done
+  for w in $(xdotool search --onlyvisible --class "zerror" 2>/dev/null); do
+    eval "$(xdotool getwindowgeometry --shell "$w" 2>/dev/null)" || continue
+    if [ "${WIDTH:-0}" -ge 640 ] && [ "${HEIGHT:-0}" -ge 480 ]; then
+      echo "$w"
+      return 0
+    fi
+  done
+  for w in $(xdotool search --onlyvisible --class "." 2>/dev/null); do
+    eval "$(xdotool getwindowgeometry --shell "$w" 2>/dev/null)" || continue
+    if [ "${WIDTH:-0}" -ge 640 ] && [ "${HEIGHT:-0}" -ge 480 ]; then
+      echo "$w"
+      return 0
+    fi
+  done
+  return 1
+}
+for _ in $(seq 1 25); do
+  sleep 1
+  WINDOW="$(find_window)" && break
 done
 if [ -n "$WINDOW" ]; then
   xdotool windowmove "$WINDOW" 0 0
@@ -167,15 +186,11 @@ fi
 # to the virtual screen for a while so the browser always shows the full UI.
 fit_window() {
   local i w
-  for i in $(seq 1 90); do
+  for i in $(seq 1 120); do
     sleep 1
-    for w in $(xdotool search --name "ZError" 2>/dev/null); do
-      eval "$(xdotool getwindowgeometry --shell "$w" 2>/dev/null)" || continue
-      if [ "${WIDTH:-0}" -ge 640 ] && [ "${HEIGHT:-0}" -ge 480 ]; then
-        xdotool windowmove "$w" 0 0 2>/dev/null || true
-        xdotool windowsize "$w" "$SCREEN_W" "$SCREEN_H" 2>/dev/null || true
-      fi
-    done
+    w="$(find_window)" || continue
+    xdotool windowmove "$w" 0 0 2>/dev/null || true
+    xdotool windowsize "$w" "$SCREEN_W" "$SCREEN_H" 2>/dev/null || true
   done
 }
 fit_window &
