@@ -1,0 +1,8 @@
+﻿dist/
+vendor/
+*.fpk
+*.run
+*.tar.gz
+fnos/zerror/app/server/
+__pycache__/
+*.pyc

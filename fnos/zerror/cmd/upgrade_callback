@@ -1,0 +1,15 @@
+#!/bin/bash
+set -u
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=common.sh
+. "$CMD_DIR/common.sh"
+
+if ! prepare_runtime; then
+  exit 1
+fi
+
+if [ -n "${wizard_zerror_password:-}" ]; then
+  PY="$(python_bin)"
+  "$PY" "$APP_ROOT/server.py" --data "$DATA_DIR" --set-password "$wizard_zerror_password" >/dev/null 2>&1 || true
+fi
+exit 0

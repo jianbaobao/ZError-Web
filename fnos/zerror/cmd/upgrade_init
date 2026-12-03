@@ -1,0 +1,8 @@
+#!/bin/bash
+set -u
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=common.sh
+. "$CMD_DIR/common.sh"
+
+"$APP_ROOT/zerror-web" stop >/dev/null 2>&1 || true
+exit 0

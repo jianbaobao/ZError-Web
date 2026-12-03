@@ -1,0 +1,133 @@
+#!/bin/bash
+# ZError Web control script.
+set -u
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA_DIR="${ZERROR_WEB_DATA:-$ROOT/data}"
+PORT="${ZERROR_WEB_PORT:-6080}"
+PID_FILE="$DATA_DIR/launch.pid"
+HEALTH="http://127.0.0.1:${PORT}/healthz"
+
+log() { echo "[zerror-web] $*"; }
+
+is_running() {
+  if [ -f "$PID_FILE" ]; then
+    local pid
+    pid="$(head -n1 "$PID_FILE" 2>/dev/null | tr -d '[:space:]')"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+health_ok() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsS --max-time 3 "$HEALTH" >/dev/null 2>&1
+  else
+    python3 - "$PORT" <<'PY' >/dev/null 2>&1
+import socket, sys
+s = socket.socket()
+s.settimeout(2)
+s.connect(("127.0.0.1", int(sys.argv[1])))
+s.sendall(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")
+print(s.recv(32).decode("latin-1"))
+PY
+  fi
+}
+
+start() {
+  if is_running; then
+    log "already running (pid $(cat "$PID_FILE"))"
+    return 0
+  fi
+  mkdir -p "$DATA_DIR/logs"
+  log "starting ... (data: $DATA_DIR, port: $PORT)"
+  setsid nohup env ZERROR_WEB_DATA="$DATA_DIR" ZERROR_WEB_PORT="$PORT" \
+    "$ROOT/launch.sh" >>"$DATA_DIR/logs/launch.log" 2>&1 < /dev/null &
+  echo $! >"$PID_FILE"
+  local i
+  for i in $(seq 1 90); do
+    sleep 1
+    if health_ok; then
+      log "started, open http://<server-ip>:${PORT}/"
+      return 0
+    fi
+    if ! is_running; then
+      log "failed to start; see $DATA_DIR/logs/launch.log"
+      return 1
+    fi
+  done
+  log "started but web port did not answer yet; see $DATA_DIR/logs"
+  return 0
+}
+
+stop() {
+  local pid
+  if [ -f "$PID_FILE" ]; then
+    pid="$(head -n1 "$PID_FILE" 2>/dev/null | tr -d '[:space:]')"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      log "stopping pid $pid"
+      kill -TERM "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+      local i
+      for i in $(seq 1 20); do
+        sleep 1
+        kill -0 "$pid" 2>/dev/null || break
+      done
+      kill -9 "-$pid" 2>/dev/null || true
+    fi
+    rm -f "$PID_FILE"
+  fi
+  log "stopped"
+}
+
+status() {
+  if is_running && health_ok; then
+    log "running (pid $(cat "$PID_FILE"), port $PORT)"
+    return 0
+  fi
+  if is_running; then
+    log "process alive but web port $PORT is not answering"
+    return 3
+  fi
+  log "stopped"
+  return 3
+}
+
+passwd() {
+  local pw="${1:-}"
+  if [ -z "$pw" ]; then
+    read -r -s -p "新密码: " pw; echo
+    local again
+    read -r -s -p "再输入一次: " again; echo
+    if [ "$pw" != "$again" ]; then
+      log "两次输入不一致"
+      return 1
+    fi
+  fi
+  if [ -z "$pw" ]; then
+    log "密码不能为空"
+    return 1
+  fi
+  python3 "$ROOT/server.py" --data "$DATA_DIR" --set-password "$pw"
+}
+
+url() {
+  local ip
+  ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  [ -n "$ip" ] || ip="127.0.0.1"
+  echo "http://${ip}:${PORT}/"
+}
+
+case "${1:-}" in
+  start) start ;;
+  stop) stop ;;
+  restart) stop; start ;;
+  status) status ;;
+  passwd) shift; passwd "${1:-}" ;;
+  url) url ;;
+  logs) tail -n 100 "$DATA_DIR/logs/launch.log" "$DATA_DIR/logs/server.log" 2>/dev/null ;;
+  *)
+    echo "用法: zerror-web {start|stop|restart|status|passwd [新密码]|url|logs}"
+    exit 1
+    ;;
+esac

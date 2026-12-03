@@ -1,0 +1,24 @@
+[
+  {
+    "stepTitle": "卸载 ZError 题库",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "卸载会停止网页服务。请选择是否保留题库、模型配置与登录数据。"
+      },
+      {
+        "type": "radio",
+        "field": "wizard_zerror_delete_data",
+        "label": "数据处理",
+        "initValue": "keep",
+        "options": [
+          { "label": "保留数据（推荐，重新安装后可继续使用）", "value": "keep" },
+          { "label": "删除全部数据（不可恢复）", "value": "delete" }
+        ],
+        "rules": [
+          { "required": true, "message": "请选择数据处理方式" }
+        ]
+      }
+    ]
+  }
+]

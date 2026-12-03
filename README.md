@@ -1,0 +1,197 @@
+# ZError 题库 · Web 部署版
+
+把 [ZError](https://github.com/Miaozeqiu/ZError)（Tauri + Vue 的 AI 题库桌面程序）封装成
+**浏览器可用**的安装包，支持：
+
+- **飞牛 fnOS**：`.fpk` 应用包，应用中心手动安装，桌面图标直接打开
+- **Debian / Ubuntu Linux 服务器**：一条命令安装成 systemd 服务
+- 浏览器登录后使用完整的 ZError 界面（模型配置、题库管理、OCS 答题服务、Agent 等）
+- 内置中文界面、文件上传、访问密码、开机自启、崩溃自动重启
+
+> 原理：在服务器上以无头方式运行原版 ZError（Xvfb + x11vnc），再由轻量 Web 网关
+> （noVNC + 密码登录）把真实窗口串流到浏览器。因此 UI、点击、滚动、文件选择、剪贴板
+> 都与桌面版一致，不需要修改 ZError 源码。
+
+---
+
+## 一、快速安装
+
+### 方式 1：Linux 服务器（Debian 11/12、Ubuntu 20.04/22.04/24.04，x86_64）
+
+```bash
+curl -fsSL https://github.com/jianbaobao/ZError-Web/releases/latest/download/install-remote.sh | sudo bash
+```
+
+安装完成后会输出：
+
+```
+访问地址: http://<服务器IP>:6080/
+访问密码: <随机密码>
+```
+
+也可以先下载再安装：
+
+```bash
+wget https://github.com/jianbaobao/ZError-Web/releases/latest/download/ZError-Web-linux-x86_64.run
+chmod +x ZError-Web-linux-x86_64.run
+sudo ./ZError-Web-linux-x86_64.run --port 6080 --password 你的密码
+```
+
+常用参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `--port 6080` | 网页端口 |
+| `--password xxx` | 网页访问密码；不填则随机生成 |
+| `--prefix /opt/zerror-web` | 程序目录 |
+| `--data /var/lib/zerror-web` | 数据目录（题库、模型配置、登录状态） |
+
+管理命令：
+
+```bash
+sudo systemctl status zerror-web     # 状态
+sudo systemctl restart zerror-web    # 重启
+sudo zerror-web passwd               # 修改网页密码
+sudo zerror-web logs                 # 查看日志
+sudo zerror-web stop|start           # 手动启停
+```
+
+卸载：
+
+```bash
+sudo /opt/zerror-web/uninstall.sh          # 保留数据
+sudo /opt/zerror-web/uninstall.sh --purge  # 删除数据
+```
+
+### 方式 2：飞牛 fnOS
+
+1. 从 [Releases](https://github.com/jianbaobao/ZError-Web/releases) 下载
+   `zerror-fnos-x86.fpk`
+2. 打开飞牛「应用中心 → 手动安装」，选择该 `.fpk`
+3. 安装向导里设置**网页访问密码**（默认 `zerror`，建议修改）
+4. 安装完成后点击桌面上的「ZError 题库」图标
+5. 首次启动需要展开运行文件，约 10–20 秒；之后秒开
+6. 用安装时设置的密码登录
+
+> 飞牛应用使用应用专用用户运行，数据保存在 `/vol1/@appdata/zerror/web`，
+> 卸载时默认保留，重新安装后可继续使用。
+
+---
+
+## 二、首次使用
+
+1. 浏览器打开 `http://NAS或服务器IP:6080/`，输入访问密码
+2. 进入 ZError 后，在「设置 → 模型设置」里填写 AI 平台的 API Key（如 DeepSeek、阿里云百炼）
+3. 在首页点击「启动」启动本地答题服务
+4. 如需让局域网内的 OCS 访问：
+   - 打开 ZError「设置 → 常规设置 → 局域网访问」
+   - 默认端口 `3000`（可修改）
+   - 在 OCS 题库配置里填写 `http://NAS或服务器IP:3000/query`
+   - 确保飞牛/服务器防火墙放行 `3000` 端口
+5. 导入题库文件时，先点页面右下角「上传文件」，把文件传到服务器，
+   再在 ZError 的文件选择窗口按 `Ctrl+L` 输入页面显示的上传目录并选择文件
+
+### 输入中文
+
+浏览器远程桌面默认把键盘按键发给服务器，服务器上没有中文输入法。需要输入中文时：
+
+- 在本地复制中文，点击 noVNC 左侧工具栏的「剪贴板」，粘贴后发送到服务器；
+- 或在 ZError 输入框里按 `Ctrl+V` 粘贴。
+
+API Key、端口、网址等 ASCII 内容可以直接键盘输入。
+
+---
+
+## 三、安全建议
+
+- 只在**可信局域网**使用；不要把 `6080` 直接暴露到公网。
+- 需要公网访问时，请用 Nginx/Caddy 做 HTTPS 反向代理并加访问控制，或使用 VPN。
+- 网页登录密码保存在 `/var/lib/zerror-web/password.txt`（仅服务用户可读）；
+  修改密码：`sudo zerror-web passwd`。
+- ZError 的模型 API Key 由程序用本机密钥加密保存在数据目录；本封装用
+  `secret-tool` 兼容层把主密钥存为 `0600` 文件，没有系统密钥环也能正常保存。
+- 远程桌面协议只监听 `127.0.0.1`，外部只能通过带密码的网页网关访问。
+
+---
+
+## 四、常见问题
+
+**打不开 / 一直转圈**
+
+```bash
+sudo zerror-web logs
+sudo journalctl -u zerror-web -n 100 --no-pager
+```
+
+**端口被占用**：安装时换一个端口，例如 `--port 6081`；飞牛应用在 manifest 里固定 `6080`，
+如冲突请先停掉占用程序。
+
+**页面能打开但黑屏**：应用首次启动需要 10–20 秒展开；等待后刷新。仍黑屏看
+`/var/lib/zerror-web/logs/app.log` 是否缺少图形库。
+
+**飞牛上无法启动**：确认设备是 x86_64；应用依赖 `python312` 运行时，应用中心会自动安装。
+查看 `/vol1/@appdata/zerror/web/logs/` 下的日志。
+
+**修改密码**：
+
+```bash
+sudo zerror-web passwd
+```
+
+**数据在哪里**：
+
+- Linux：`/var/lib/zerror-web`（`home/` 下是 ZError 的数据库与配置）
+- 飞牛：`/vol1/@appdata/zerror/web`
+
+**升级**：重新下载最新 `.run`/`.fpk` 覆盖安装即可，数据目录会保留。
+
+---
+
+## 五、技术结构
+
+```
+浏览器 ──HTTP/WebSocket──> Python 网关（登录 / noVNC / 文件上传）
+                              │
+                              ├── noVNC 静态文件
+                              └── WebSocket → x11vnc (127.0.0.1)
+                                                  │
+                                             Xvfb :99 (1440x900)
+                                                  │
+                                       原版 ZError (Tauri/WebKitGTK)
+```
+
+- 运行原版 ZError AppImage，不修改业务代码
+- Xvfb 提供虚拟显示，x11vnc 只监听本机
+- Python 标准库实现网关：密码登录、Cookie 会话、静态文件、WebSocket 代理、文件上传
+- 无 Node.js、无数据库、无外部依赖；Python 用系统自带或 fnOS 的 `python312`
+- 内置 Mesa 软件渲染、fontconfig、Noto CJK 字体与 XKB 数据，尽量做到开箱即用
+
+---
+
+## 六、构建（可选）
+
+Release 中的 `.run` / `.fpk` 由 Ubuntu 22.04 x86_64 构建。自行构建时大致步骤：
+
+1. 下载上游 `ZError_2.3.1_amd64.AppImage` 到 `vendor/ZError.AppImage`
+2. 下载 noVNC 1.7.0 到 `vendor/novnc/`
+3. 安装构建依赖：`xvfb x11vnc xdotool x11-xkb-utils libgl1-mesa-dri libegl-mesa0 libglx-mesa0 fonts-noto-cjk python3`
+4. 按 `runtime/` 目录结构组装 `bundle/`：`App/` 放 AppImage，`bin/` 放 Xvfb/x11vnc/xdotool/xkbcomp/secret-tool，
+   `lib/` 放运行库（glibc 以外），`share/` 放 noVNC、字体、xkb 数据，`etc/` 放 fontconfig/glvnd 配置
+5. 用 `build/patch-novnc.py` 给 noVNC 页面添加上传入口
+6. 运行 `linux/install.sh --bundle bundle` 测试，再用 `tar` 与 fnpack 打包
+
+构建脚本没有随仓库提供二进制；如需可参考本仓库的 Releases 资产结构。
+
+---
+
+## 七、许可
+
+- ZError 本体：MIT，见上游仓库
+- noVNC：MPL-2.0
+- Xvfb / x11vnc / xdotool：各自的开源许可证
+- Noto Sans CJK：SIL Open Font License 1.1
+- 本封装脚本：MIT
+
+详见 `THIRD_PARTY_NOTICES.md`。
+
+> 免责声明：本封装仅用于个人学习与自建题库，请遵守 ZError、OCS 及各网课平台的使用条款。

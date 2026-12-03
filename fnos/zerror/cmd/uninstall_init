@@ -1,0 +1,5 @@
+#!/bin/bash
+set -u
+APP_ROOT="${TRIM_APPDEST:-/var/apps/zerror/target}/server"
+"$APP_ROOT/zerror-web" stop >/dev/null 2>&1 || true
+exit 0

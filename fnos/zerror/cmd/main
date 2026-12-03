@@ -1,0 +1,32 @@
+#!/bin/bash
+set -u
+APP_ROOT="${TRIM_APPDEST:-/var/apps/zerror/target}/server"
+DATA_DIR="${TRIM_PKGVAR:-/var/apps/zerror/var}/web"
+PORT="${TRIM_SERVICE_PORT:-6080}"
+
+export PATH="/var/apps/python312/target/bin:${PATH}"
+export ZERROR_WEB_DATA="$DATA_DIR"
+export ZERROR_WEB_PORT="$PORT"
+
+if [ ! -x "$APP_ROOT/zerror-web" ]; then
+  echo "ZError 运行文件缺失，请重新安装应用。" >"${TRIM_TEMP_LOGFILE:-/dev/null}"
+  exit 1
+fi
+
+case "${1:-}" in
+  start)
+    "$APP_ROOT/zerror-web" start
+    exit $?
+    ;;
+  stop)
+    "$APP_ROOT/zerror-web" stop
+    exit $?
+    ;;
+  status)
+    "$APP_ROOT/zerror-web" status
+    exit $?
+    ;;
+  *)
+    exit 1
+    ;;
+esac

@@ -1,0 +1,19 @@
+#!/bin/bash
+set -u
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=common.sh
+. "$CMD_DIR/common.sh"
+
+if ! prepare_runtime; then
+  exit 1
+fi
+
+PY="$(python_bin)"
+PASSWORD="${wizard_zerror_password:-zerror}"
+"$PY" "$APP_ROOT/server.py" --data "$DATA_DIR" --set-password "$PASSWORD" >/dev/null 2>&1 || {
+  echo "无法写入访问密码配置。" >"${TRIM_TEMP_LOGFILE:-/dev/null}"
+  exit 1
+}
+
+echo "ZError 已安装。打开应用后使用安装时设置的网页访问密码登录。"
+exit 0
