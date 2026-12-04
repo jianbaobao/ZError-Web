@@ -28,7 +28,7 @@ Releases：   https://github.com/jianbaobao/ZError-Web/releases/latest
 
 二、飞牛 fnOS 安装
 ------------------
-1. 下载 zerror-fnos-x86.fpk
+1. 下载 zerror-fnos-x86-2.3.2.fpk
 2. 飞牛「应用中心 → 手动安装」选择该文件
 3. 安装向导里设置网页访问密码（默认 zerror，建议修改）
 4. 安装完成后点桌面「ZError 题库」图标
@@ -48,7 +48,7 @@ Releases：   https://github.com/jianbaobao/ZError-Web/releases/latest
 四、文件说明
 ------------
 dist/ZError-Web-linux-x86_64.run        Linux 自解压安装程序（推荐）
-dist/zerror-fnos-x86.fpk                飞牛 fnOS 应用包
+dist/zerror-fnos-x86-2.3.2.fpk          飞牛 fnOS 应用包
 dist/zerror-web-linux-x86_64.tar.gz     透明安装包（install.sh + bundle）
 dist/install-remote.sh                  在线一键安装脚本
 dist/SHA256SUMS                         校验和

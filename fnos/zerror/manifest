@@ -1,5 +1,5 @@
 appname=zerror
-version=2.3.1
+version=2.3.2
 display_name=ZError 题库
 desc=支持 OCS 网课助手的 AI 题库软件。通过浏览器访问完整的 ZError 桌面界面，可配置 AI 模型、管理本地题库并启动答题服务。
 source=thirdparty

@@ -66,7 +66,7 @@ sudo /opt/zerror-web/uninstall.sh --purge  # 删除数据
 ### 方式 2：飞牛 fnOS
 
 1. 从 [Releases](https://github.com/jianbaobao/ZError-Web/releases) 下载
-   `zerror-fnos-x86.fpk`
+   `zerror-fnos-x86-2.3.2.fpk`
 2. 打开飞牛「应用中心 → 手动安装」，选择该 `.fpk`
 3. 安装向导里设置**网页访问密码**（默认 `zerror`，建议修改）
 4. 安装完成后点击桌面上的「ZError 题库」图标
