@@ -40,7 +40,7 @@ done
 
 [ "$(id -u)" = "0" ] || die "请使用 root 运行（sudo ./install.sh）"
 [ "$(uname -m)" = "x86_64" ] || die "当前仅提供 x86_64 版本，当前架构: $(uname -m)"
-command -v apt-get >/dev/null 2>&1 || die "当前系统不是 Debian/Ubuntu（缺少 apt-get）"
+command -v python3 >/dev/null 2>&1 || die "缺少 python3，请先安装 Python 3.8+"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 if [ -z "$BUNDLE_DIR" ]; then
@@ -54,12 +54,17 @@ if [ -z "$BUNDLE_DIR" ]; then
 fi
 [ -f "$BUNDLE_DIR/launch.sh" ] || die "运行时目录不完整: $BUNDLE_DIR"
 
-log "安装依赖（首次安装需要联网）..."
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq --no-install-recommends \
-  xvfb x11vnc xdotool python3 fonts-noto-cjk ca-certificates curl >/dev/null
-log "依赖安装完成"
+if command -v apt-get >/dev/null 2>&1; then
+  log "安装依赖（失败时使用包内自带运行时）..."
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq || warn "apt update 失败，继续使用内置组件"
+  apt-get install -y -qq --no-install-recommends \
+    xvfb x11vnc xdotool python3 fonts-noto-cjk ca-certificates curl >/dev/null 2>&1 \
+    || warn "系统依赖安装失败，继续使用包内自带组件"
+else
+  warn "未检测到 apt-get，跳过系统依赖安装，使用包内自带组件"
+fi
+log "依赖准备完成"
 
 if ! id "$SERVICE_USER" >/dev/null 2>&1; then
   log "创建系统用户 $SERVICE_USER ..."

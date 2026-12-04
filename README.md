@@ -129,8 +129,19 @@ sudo journalctl -u zerror-web -n 100 --no-pager
 **页面能打开但黑屏**：应用首次启动需要 10–20 秒展开；等待后刷新。仍黑屏看
 `/var/lib/zerror-web/logs/app.log` 是否缺少图形库。
 
-**飞牛上无法启动**：确认设备是 x86_64；应用依赖 `python312` 运行时，应用中心会自动安装。
-查看 `/vol1/@appdata/zerror/web/logs/` 下的日志。
+**飞牛上无法启动**：确认设备是 x86_64；2.3.2 起已移除 `python312` 依赖，直接使用飞牛自带的
+Python 3.11。若应用中心提示 `Failed to fetch`：
+
+1. 确认下载的是 `zerror-fnos-x86-2.3.2.fpk`（不是旧包）；
+2. 应用中心网络异常时，可直接 SSH 安装（绕过应用中心）：
+
+```bash
+curl -fL https://github.com/jianbaobao/ZError-Web/releases/latest/download/ZError-Web-linux-x86_64.run -o /tmp/z.run
+sudo bash /tmp/z.run --port 6080 --password 你的密码
+```
+
+3. 或在 SSH 中执行 `sudo appcenter-cli install-fpk /path/to/zerror-fnos-x86-2.3.2.fpk`，
+   把输出和 `/vol1/@appdata/.../trim_app_center/error.log` 发出来排查。
 
 **修改密码**：
 

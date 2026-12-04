@@ -34,7 +34,21 @@ Releases：   https://github.com/jianbaobao/ZError-Web/releases/latest
 4. 安装完成后点桌面「ZError 题库」图标
 5. 首次启动约 10-20 秒展开运行文件，之后秒开
 
-三、使用提示
+三、如果飞牛提示 Failed to fetch
+--------------------------------
+2.3.2 包已移除 python312 依赖，请确认下载的是：
+  zerror-fnos-x86-2.3.2.fpk
+
+如果应用中心仍然报错，通常是应用中心自身网络/DNS 问题，可以绕过它，
+直接在飞牛 SSH 里安装 Linux 版：
+
+  curl -fL https://github.com/jianbaobao/ZError-Web/releases/latest/download/ZError-Web-linux-x86_64.run -o /tmp/z.run
+  sudo bash /tmp/z.run --port 6080 --password 你的密码
+
+安装后访问 http://飞牛IP:6080/ 即可，效果与应用中心安装相同。
+也可以执行 sudo appcenter-cli install-fpk 包路径 查看详细错误。
+
+四、使用提示
 ------------
 - 打开页面后输入安装时设置的密码
 - 在 ZError「设置 → 模型设置」里填 API Key
