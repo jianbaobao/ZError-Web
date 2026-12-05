@@ -883,7 +883,7 @@ class Gateway:
                 pass
             servers.append(await asyncio.start_unix_server(self.handle, path=str(socket_path), backlog=128))
             try:
-                os.chmod(socket_path, 0o660)
+                os.chmod(socket_path, 0o666)
             except OSError:
                 pass
             labels.append(f"unix:{socket_path}")
