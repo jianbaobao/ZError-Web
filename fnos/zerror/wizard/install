@@ -1,24 +1,10 @@
 [
   {
-    "stepTitle": "ZError 题库 · 网页访问",
+    "stepTitle": "ZError 题库",
     "items": [
       {
         "type": "tips",
-        "helpText": "ZError 将以 Web 方式运行，通过浏览器即可使用完整界面。首次启动需要展开运行文件，请耐心等待约 10 秒。"
-      },
-      {
-        "type": "text",
-        "field": "wizard_zerror_password",
-        "label": "网页访问密码",
-        "initValue": "zerror",
-        "rules": [
-          { "required": true, "message": "请设置访问密码" },
-          { "min": 4, "max": 64, "message": "密码长度应为 4-64 个字符" }
-        ]
-      },
-      {
-        "type": "tips",
-        "helpText": "打开应用后输入此密码登录；登录状态保留 30 天。可在 SSH 中运行 /var/apps/zerror/target/server/zerror-web passwd 修改密码。"
+        "helpText": "安装完成后，在飞牛桌面点击「ZError 题库」图标即可在飞牛窗口内打开。首次启动需要展开运行文件，约 10–20 秒；之后秒开。应用使用飞牛登录态，无需再设置或输入单独的网页密码。"
       }
     ]
   }

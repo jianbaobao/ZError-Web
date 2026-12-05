@@ -3,14 +3,15 @@
 把 [ZError](https://github.com/Miaozeqiu/ZError)（Tauri + Vue 的 AI 题库桌面程序）封装成
 **浏览器可用**的安装包，支持：
 
-- **飞牛 fnOS**：`.fpk` 应用包，应用中心手动安装，桌面图标直接打开
-- **Debian / Ubuntu Linux 服务器**：一条命令安装成 systemd 服务
-- 浏览器登录后使用完整的 ZError 界面（模型配置、题库管理、OCS 答题服务、Agent 等）
-- 内置中文界面、文件上传、访问密码、开机自启、崩溃自动重启
+- **飞牛 fnOS**：标准 `.fpk` 应用，应用中心手动安装；桌面图标在**飞牛窗口内**打开，
+  走飞牛统一网关（NAS 登录态），不再弹单独的网页登录页
+- **Debian / Ubuntu Linux 服务器**：一条命令安装成 systemd 服务，浏览器密码登录
+- 完整的 ZError 界面（模型配置、题库管理、OCS 答题服务、Agent 等）
+- 内置中文界面、文件上传、开机自启、崩溃自动重启
 
-> 原理：在服务器上以无头方式运行原版 ZError（Xvfb + x11vnc），再由轻量 Web 网关
-> （noVNC + 密码登录）把真实窗口串流到浏览器。因此 UI、点击、滚动、文件选择、剪贴板
-> 都与桌面版一致，不需要修改 ZError 源码。
+> 原理：在服务器上以无头方式运行原版 ZError（Xvfb + x11vnc），再由轻量网关把真实窗口
+> 串流到浏览器/fnOS 窗口。因此 UI、点击、滚动、文件选择、剪贴板都与桌面版一致，
+> 不需要修改 ZError 源码。fnOS 下使用统一网关和 iframe 窗口，视觉与操作就是飞牛应用。
 
 ---
 
@@ -63,16 +64,23 @@ sudo /opt/zerror-web/uninstall.sh          # 保留数据
 sudo /opt/zerror-web/uninstall.sh --purge  # 删除数据
 ```
 
-### 方式 2：飞牛 fnOS
+### 方式 2：飞牛 fnOS（标准应用，飞牛窗口内打开）
+
+![fnOS 窗口内运行](screenshots/fnos-window.png)
 
 1. 从 [Releases](https://github.com/jianbaobao/ZError-Web/releases) 下载
-   `zerror-fnos-x86-2.3.2.fpk`
+   `zerror-fnos-x86-2.3.3.fpk`
 2. 打开飞牛「应用中心 → 手动安装」，选择该 `.fpk`
-3. 安装向导里设置**网页访问密码**（默认 `zerror`，建议修改）
-4. 安装完成后点击桌面上的「ZError 题库」图标
-5. 首次启动需要展开运行文件，约 10–20 秒；之后秒开
-6. 用安装时设置的密码登录
+3. 安装完成后点击桌面上的「ZError 题库」图标
+4. 首次启动需要展开运行文件，约 10–20 秒；之后秒开
+5. 应用在飞牛桌面窗口内打开，使用飞牛统一网关和登录态，不再跳浏览器标签页、
+   也没有单独的网页登录页
 
+> 这是标准 fnOS 原生应用结构：`type=iframe` 桌面入口 + `gatewayPrefix=/app/zerror`
+> + `gatewaySocket=app.sock`，由飞牛网关校验 NAS 登录态后转发到应用。界面里只保留
+> 右下角「粘贴 / 上传 / 全屏」三个小按钮，没有 noVNC 工具栏。
+> 需要 fnOS 1.1.3100 或更高版本（统一网关的最低版本）。
+>
 > 飞牛应用使用应用专用用户运行，数据保存在 `/vol1/@appdata/zerror/web`，
 > 卸载时默认保留，重新安装后可继续使用。
 
@@ -129,10 +137,10 @@ sudo journalctl -u zerror-web -n 100 --no-pager
 **页面能打开但黑屏**：应用首次启动需要 10–20 秒展开；等待后刷新。仍黑屏看
 `/var/lib/zerror-web/logs/app.log` 是否缺少图形库。
 
-**飞牛上无法启动**：确认设备是 x86_64；2.3.2 起已移除 `python312` 依赖，直接使用飞牛自带的
+**飞牛上无法启动**：确认设备是 x86_64；2.3.3 起已移除 `python312` 依赖，直接使用飞牛自带的
 Python 3.11。若应用中心提示 `Failed to fetch`：
 
-1. 确认下载的是 `zerror-fnos-x86-2.3.2.fpk`（不是旧包）；
+1. 确认下载的是 `zerror-fnos-x86-2.3.3.fpk`（不是旧包）；
 2. 应用中心网络异常时，可直接 SSH 安装（绕过应用中心）：
 
 ```bash
@@ -140,7 +148,7 @@ curl -fL https://github.com/jianbaobao/ZError-Web/releases/latest/download/ZErro
 sudo bash /tmp/z.run --port 6080 --password 你的密码
 ```
 
-3. 或在 SSH 中执行 `sudo appcenter-cli install-fpk /path/to/zerror-fnos-x86-2.3.2.fpk`，
+3. 或在 SSH 中执行 `sudo appcenter-cli install-fpk /path/to/zerror-fnos-x86-2.3.3.fpk`，
    把输出和 `/vol1/@appdata/.../trim_app_center/error.log` 发出来排查。
 
 **修改密码**：

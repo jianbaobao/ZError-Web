@@ -3,10 +3,11 @@
     "zerror.main": {
       "title": "ZError 题库",
       "icon": "images/icon_{0}.png",
-      "type": "url",
+      "type": "iframe",
       "protocol": "",
-      "port": "6080",
-      "url": "/",
+      "gatewayPrefix": "/app/zerror",
+      "gatewaySocket": "app.sock",
+      "url": "/app/zerror/vnc_lite.html?path=app/zerror/websockify&scale=true",
       "allUsers": true
     }
   }

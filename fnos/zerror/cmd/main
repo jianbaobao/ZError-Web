@@ -7,6 +7,9 @@ PORT="${TRIM_SERVICE_PORT:-6080}"
 export PATH="/var/apps/python312/target/bin:${PATH}"
 export ZERROR_WEB_DATA="$DATA_DIR"
 export ZERROR_WEB_PORT="$PORT"
+export ZERROR_WEB_BIND="127.0.0.1"
+export ZERROR_WEB_SOCKET="${TRIM_APPDEST:-/var/apps/zerror/target}/app.sock"
+export ZERROR_WEB_PREFIX="/app/zerror"
 
 if [ ! -x "$APP_ROOT/zerror-web" ]; then
   echo "ZError 运行文件缺失，请重新安装应用。" >"${TRIM_TEMP_LOGFILE:-/dev/null}"

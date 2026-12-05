@@ -15,5 +15,5 @@ PASSWORD="${wizard_zerror_password:-zerror}"
   exit 1
 }
 
-echo "ZError 已安装。打开应用后使用安装时设置的网页访问密码登录。"
+echo "ZError 已安装。请在飞牛桌面点击「ZError 题库」图标打开。"
 exit 0

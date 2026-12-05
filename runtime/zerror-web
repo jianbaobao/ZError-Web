@@ -4,6 +4,7 @@ set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DATA_DIR="${ZERROR_WEB_DATA:-$ROOT/data}"
 PORT="${ZERROR_WEB_PORT:-6080}"
+SOCKET="${ZERROR_WEB_SOCKET:-}"
 PID_FILE="$DATA_DIR/launch.pid"
 HEALTH="http://127.0.0.1:${PORT}/healthz"
 
@@ -21,6 +22,17 @@ is_running() {
 }
 
 health_ok() {
+  if [ -n "$SOCKET" ]; then
+    python3 - "$SOCKET" <<'PY' >/dev/null 2>&1
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(2)
+s.connect(sys.argv[1])
+s.sendall(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")
+print(s.recv(32).decode("latin-1"))
+PY
+    return $?
+  fi
   if command -v curl >/dev/null 2>&1; then
     curl -fsS --max-time 3 "$HEALTH" >/dev/null 2>&1
   else
@@ -41,15 +53,21 @@ start() {
     return 0
   fi
   mkdir -p "$DATA_DIR/logs"
-  log "starting ... (data: $DATA_DIR, port: $PORT)"
+  log "starting ... (data: $DATA_DIR, port: $PORT${SOCKET:+, socket: $SOCKET})"
   setsid nohup env ZERROR_WEB_DATA="$DATA_DIR" ZERROR_WEB_PORT="$PORT" \
+    ZERROR_WEB_SOCKET="$SOCKET" ZERROR_WEB_PREFIX="${ZERROR_WEB_PREFIX:-}" \
+    ZERROR_WEB_BIND="${ZERROR_WEB_BIND:-0.0.0.0}" \
     "$ROOT/launch.sh" >>"$DATA_DIR/logs/launch.log" 2>&1 < /dev/null &
   echo $! >"$PID_FILE"
   local i
   for i in $(seq 1 90); do
     sleep 1
     if health_ok; then
-      log "started, open http://<server-ip>:${PORT}/"
+      if [ -n "$SOCKET" ]; then
+        log "started (fnOS gateway socket: $SOCKET)"
+      else
+        log "started, open http://<server-ip>:${PORT}/"
+      fi
       return 0
     fi
     if ! is_running; then
@@ -82,7 +100,7 @@ stop() {
 
 status() {
   if is_running && health_ok; then
-    log "running (pid $(cat "$PID_FILE"), port $PORT)"
+    log "running (pid $(cat "$PID_FILE"), ${SOCKET:-port $PORT})"
     return 0
   fi
   if is_running; then

@@ -6,6 +6,9 @@ set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DATA_DIR="${ZERROR_WEB_DATA:-$ROOT/data}"
 PORT="${ZERROR_WEB_PORT:-6080}"
+BIND="${ZERROR_WEB_BIND:-0.0.0.0}"
+SOCKET="${ZERROR_WEB_SOCKET:-}"
+PREFIX="${ZERROR_WEB_PREFIX:-}"
 SCREEN="${ZERROR_SCREEN:-1440x900}"
 SCREEN_W="${SCREEN%x*}"
 SCREEN_H="${SCREEN#*x}"
@@ -217,12 +220,14 @@ if ! kill -0 "$VNC_PID" 2>/dev/null; then
   cleanup
 fi
 
-echo "[launch] starting web gateway on port ${PORT}"
-python3 "$ROOT/server.py" \
-  --bind 0.0.0.0 --port "$PORT" \
-  --vnc-host 127.0.0.1 --vnc-port "$VNC_PORT" \
-  --root "$ROOT/share/novnc" --data "$DATA_DIR" \
-  >>"$SERVER_LOG" 2>&1 &
+echo "[launch] starting web gateway (port ${PORT}, socket ${SOCKET:-none}, prefix ${PREFIX:-/})"
+SERVER_ARGS=(--bind "$BIND" --port "$PORT"
+  --vnc-host 127.0.0.1 --vnc-port "$VNC_PORT"
+  --root "$ROOT/share/novnc" --data "$DATA_DIR")
+if [ -n "$SOCKET" ]; then
+  SERVER_ARGS+=(--unix-socket "$SOCKET" --prefix "$PREFIX" --gateway)
+fi
+python3 "$ROOT/server.py" "${SERVER_ARGS[@]}" >>"$SERVER_LOG" 2>&1 &
 SERVER_PID=$!
 sleep 1
 if ! kill -0 "$SERVER_PID" 2>/dev/null; then

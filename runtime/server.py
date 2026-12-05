@@ -285,14 +285,14 @@ a { color: #b77900; }
 <div class="wrap">
   <div class="topbar">
     <strong>ZError 文件上传</strong>
-    <span><a href="/vnc.html">返回 ZError</a> · <a href="/logout">退出登录</a></span>
+    <span><a href="__VNC__">返回 ZError</a> · <a href="__LOGOUT__">退出登录</a></span>
   </div>
   <div class="card">
     <h1>上传文件到 ZError 服务器</h1>
     <p class="sub">ZError 是运行在服务器上的桌面程序，导入题库或文档时请先把文件上传到这里，
       再在 ZError 的文件选择窗口按 <b>Ctrl+L</b> 输入下方目录路径并选择文件。</p>
     __MESSAGE__
-    <form method="post" action="/upload" enctype="multipart/form-data">
+    <form method="post" action="__UPLOAD__" enctype="multipart/form-data">
       <div class="row">
         <input type="file" name="files" multiple required>
         <button type="submit">上传</button>
@@ -321,6 +321,9 @@ class Gateway:
         self.state = State(self.data_dir)
         self.vnc_host = args.vnc_host
         self.vnc_port = args.vnc_port
+        self.prefix = (args.prefix or "").rstrip("/")
+        self.gateway = bool(args.gateway)
+        self.unix_socket = args.unix_socket or ""
         self.uploads = self.data_dir / "uploads"
         self.uploads.mkdir(parents=True, exist_ok=True)
         os.chmod(self.uploads, stat.S_IRWXU)
@@ -364,6 +367,15 @@ class Gateway:
         content_type = STATIC_TYPES.get(path.suffix.lower())
         if not content_type:
             content_type = mimetypes.guess_type(str(path))[0] or "application/octet-stream"
+        if path.name == "vnc_lite.html":
+            try:
+                text = data.decode("utf-8")
+                text = text.replace("__ZERROR_BASE__", self.base_url())
+                ws_path = (self.prefix + "/websockify").lstrip("/") if self.prefix else "websockify"
+                text = text.replace("__ZERROR_WS__", ws_path)
+                data = text.encode("utf-8")
+            except UnicodeDecodeError:
+                pass
         await self.send(writer, "200 OK", b"" if head else data, content_type)
 
     def read_cookie(self, headers) -> str:
@@ -374,7 +386,15 @@ class Gateway:
                 return value
         return ""
 
-    def authed(self, headers) -> bool:
+    def base_url(self) -> str:
+        return (self.prefix + "/") if self.prefix else "/"
+
+    def page_url(self, name: str) -> str:
+        return self.base_url() + name.lstrip("/")
+
+    def authed(self, headers, from_unix: bool = False) -> bool:
+        if self.gateway and from_unix:
+            return True
         return self.state.cookie_valid(self.read_cookie(headers))
 
     def login_page(self, error: str = "") -> bytes:
@@ -398,13 +418,14 @@ class Gateway:
                 continue
             name = item.name
             size_text = f"{size / 1024 / 1024:.1f} MB" if size >= 1024 * 1024 else f"{size / 1024:.0f} KB"
+            base = self.base_url()
             rows.append(
                 "<tr><td class=\"name\">{}</td><td>{}</td><td class=\"ops\">"
-                "<a class=\"btn ghost\" href=\"/uploads/{}\">下载</a>"
-                "<form method=\"post\" action=\"/upload/delete\" style=\"display:inline\">"
+                "<a class=\"btn ghost\" href=\"{}uploads/{}\">下载</a>"
+                "<form method=\"post\" action=\"{}upload/delete\" style=\"display:inline\">"
                 "<input type=\"hidden\" name=\"name\" value=\"{}\">"
                 "<button class=\"btn ghost\" type=\"submit\">删除</button></form></td></tr>".format(
-                    html.escape(name), size_text, quote(name), html.escape(name, quote=True)
+                    html.escape(name), size_text, base, quote(name), base, html.escape(name, quote=True)
                 )
             )
         if not rows:
@@ -413,6 +434,9 @@ class Gateway:
         return (
             UPLOAD_PAGE.replace("__MESSAGE__", message_html)
             .replace("__UPLOAD_DIR__", html.escape(str(self.uploads)))
+            .replace("__VNC__", self.page_url("vnc_lite.html" if self.gateway else "vnc.html"))
+            .replace("__LOGOUT__", self.page_url("logout"))
+            .replace("__UPLOAD__", self.page_url("upload"))
             .replace("__LIST__", "\n".join(rows))
             .encode("utf-8")
         )
@@ -441,13 +465,23 @@ class Gateway:
 
         path = target.split("?", 1)[0]
         query = parse_qs(target.split("?", 1)[1]) if "?" in target else {}
+        peer_info = writer.get_extra_info("peername")
+        from_unix = not isinstance(peer_info, tuple)
 
-        if path == "/healthz":
+        health_path = (self.prefix + "/healthz") if self.prefix else "/healthz"
+        if path in ("/healthz", health_path):
             await self.send(writer, "200 OK", b'{"ok":true}', "application/json")
             return
 
+        if self.prefix:
+            if path == self.prefix or path == self.prefix + "/":
+                path = "/"
+            elif path.startswith(self.prefix + "/"):
+                path = path[len(self.prefix):]
+            # fnOS 网关通常保留前缀；若某个版本已经剥掉前缀，也按无前缀路径处理。
+
         if headers.get("upgrade", "").lower() == "websocket":
-            await self.handle_websocket(reader, writer, headers, path, client)
+            await self.handle_websocket(reader, writer, headers, path, client, from_unix)
             return
 
         if method == "POST" and path in ("/login", "/login/"):
@@ -455,14 +489,14 @@ class Gateway:
             return
 
         if method == "POST" and path == "/upload":
-            if not self.authed(headers):
+            if not self.authed(headers, from_unix):
                 await self.send(writer, "401 Unauthorized", self.login_page("登录已过期，请重新输入访问密码。"), "text/html; charset=utf-8")
                 return
             await self.handle_upload(reader, writer, headers)
             return
 
         if method == "POST" and path == "/upload/delete":
-            if not self.authed(headers):
+            if not self.authed(headers, from_unix):
                 await self.send(writer, "401 Unauthorized", self.login_page("登录已过期，请重新输入访问密码。"), "text/html; charset=utf-8")
                 return
             await self.handle_upload_delete(reader, writer, headers)
@@ -473,8 +507,13 @@ class Gateway:
             return
 
         if path in ("/", "/index.html"):
-            if self.authed(headers):
-                await self.redirect(writer, "/vnc.html?autoconnect=1&resize=scale&reconnect=1&show_dot=1")
+            if self.gateway and from_unix:
+                await self.redirect(
+                    writer,
+                    self.page_url("vnc_lite.html?path=" + (self.prefix + "/websockify").lstrip("/") + "&scale=true"),
+                )
+            elif self.authed(headers, from_unix):
+                await self.redirect(writer, self.page_url("vnc.html?autoconnect=1&resize=scale&reconnect=1&show_dot=1"))
             else:
                 await self.send(writer, "200 OK", self.login_page(), "text/html; charset=utf-8")
             return
@@ -482,7 +521,7 @@ class Gateway:
         if path == "/logout":
             await self.send(
                 writer, "303 See Other", b"",
-                extra={"Location": "/", "Set-Cookie": f"{COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"},
+                extra={"Location": self.base_url(), "Set-Cookie": f"{COOKIE_NAME}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"},
             )
             return
 
@@ -490,7 +529,7 @@ class Gateway:
             await self.send_file(writer, self.root.parent / "logo.png", method == "HEAD")
             return
 
-        if not self.authed(headers):
+        if not self.authed(headers, from_unix):
             await self.send(writer, "401 Unauthorized", self.login_page("登录已过期，请重新输入访问密码。"), "text/html; charset=utf-8")
             return
 
@@ -695,8 +734,8 @@ class Gateway:
         )
 
     # ---------------------------- WebSocket -------------------------------
-    async def handle_websocket(self, reader, writer, headers, path, client):
-        if not self.authed(headers):
+    async def handle_websocket(self, reader, writer, headers, path, client, from_unix=False):
+        if not self.authed(headers, from_unix):
             await self.send(writer, "401 Unauthorized", b"Unauthorized")
             return
         key = headers.get("sec-websocket-key")
@@ -832,13 +871,38 @@ class Gateway:
 
     # ------------------------------ server --------------------------------
     async def serve(self):
-        server = await asyncio.start_server(
-            self.handle, self.args.bind, self.args.port, reuse_address=True, backlog=128
-        )
-        addresses = ", ".join(str(sock.getsockname()) for sock in server.sockets)
-        log(f"listening on {addresses}, VNC target {self.vnc_host}:{self.vnc_port}")
-        async with server:
-            await server.serve_forever()
+        servers = []
+        labels = []
+        if self.unix_socket:
+            socket_path = Path(self.unix_socket)
+            socket_path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                if socket_path.exists() or socket_path.is_socket():
+                    socket_path.unlink()
+            except OSError:
+                pass
+            servers.append(await asyncio.start_unix_server(self.handle, path=str(socket_path), backlog=128))
+            try:
+                os.chmod(socket_path, 0o660)
+            except OSError:
+                pass
+            labels.append(f"unix:{socket_path}")
+        if self.args.port and self.args.port > 0:
+            try:
+                servers.append(await asyncio.start_server(
+                    self.handle, self.args.bind, self.args.port, reuse_address=True, backlog=128
+                ))
+                labels.append(f"{self.args.bind}:{self.args.port}")
+            except OSError as exc:
+                log(f"tcp listen {self.args.bind}:{self.args.port} skipped: {exc}")
+        if not servers:
+            raise RuntimeError("no listen address")
+        log(f"listening on {', '.join(labels)}, prefix={self.prefix or '/'}, VNC target {self.vnc_host}:{self.vnc_port}")
+        try:
+            await asyncio.gather(*(server.serve_forever() for server in servers))
+        finally:
+            for server in servers:
+                server.close()
 
 
 def build_parser():
@@ -849,6 +913,9 @@ def build_parser():
     parser.add_argument("--vnc-port", type=int, default=5900, help="x11vnc port")
     parser.add_argument("--root", default=str(Path(__file__).resolve().parent / "share" / "novnc"), help="noVNC directory")
     parser.add_argument("--data", default=str(Path(__file__).resolve().parent / "data"), help="state directory")
+    parser.add_argument("--unix-socket", default="", help="fnOS gateway Unix socket path")
+    parser.add_argument("--prefix", default="", help="fnOS gateway URL prefix, e.g. /app/zerror")
+    parser.add_argument("--gateway", action="store_true", help="trust fnOS gateway headers on the Unix socket")
     parser.add_argument("--set-password", metavar="PASSWORD", help="set the web password and exit")
     return parser
 

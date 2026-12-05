@@ -28,16 +28,16 @@ Releases：   https://github.com/jianbaobao/ZError-Web/releases/latest
 
 二、飞牛 fnOS 安装
 ------------------
-1. 下载 zerror-fnos-x86-2.3.2.fpk
+1. 下载 zerror-fnos-x86-2.3.3.fpk
 2. 飞牛「应用中心 → 手动安装」选择该文件
-3. 安装向导里设置网页访问密码（默认 zerror，建议修改）
-4. 安装完成后点桌面「ZError 题库」图标
+3. 安装完成后点桌面「ZError 题库」图标
+4. 应用直接在飞牛窗口内打开，使用飞牛登录态，无需再输网页密码
 5. 首次启动约 10-20 秒展开运行文件，之后秒开
 
 三、如果飞牛提示 Failed to fetch
 --------------------------------
-2.3.2 包已移除 python312 依赖，请确认下载的是：
-  zerror-fnos-x86-2.3.2.fpk
+2.3.3 包已移除 python312 依赖，请确认下载的是：
+  zerror-fnos-x86-2.3.3.fpk
 
 如果应用中心仍然报错，通常是应用中心自身网络/DNS 问题，可以绕过它，
 直接在飞牛 SSH 里安装 Linux 版：
@@ -50,19 +50,19 @@ Releases：   https://github.com/jianbaobao/ZError-Web/releases/latest
 
 四、使用提示
 ------------
-- 打开页面后输入安装时设置的密码
+- 飞牛：从桌面图标打开，无单独登录页；Linux 服务器：打开页面后输入安装时设置的密码
 - 在 ZError「设置 → 模型设置」里填 API Key
 - 首页点「启动」启动答题服务
 - 如需 OCS 访问：ZError 设置里开启「局域网访问」，默认端口 3000，
   OCS 题库地址填 http://NAS或服务器IP:3000/query，并放行 3000 端口
-- 导入题库文件：点页面右下角「上传文件」，上传后在 ZError 文件选择框
+- 导入题库文件：点窗口右下角「上传」，上传后在 ZError 文件选择框
   按 Ctrl+L 输入页面显示的上传目录
-- 中文输入：在本地复制后通过 noVNC 左侧「剪贴板」粘贴
+- 中文输入：点右下角「粘贴」，把本地复制的中文粘进去，再点“发送到 ZError”
 
 四、文件说明
 ------------
 dist/ZError-Web-linux-x86_64.run        Linux 自解压安装程序（推荐）
-dist/zerror-fnos-x86-2.3.2.fpk          飞牛 fnOS 应用包
+dist/zerror-fnos-x86-2.3.3.fpk          飞牛 fnOS 应用包
 dist/zerror-web-linux-x86_64.tar.gz     透明安装包（install.sh + bundle）
 dist/install-remote.sh                  在线一键安装脚本
 dist/SHA256SUMS                         校验和
