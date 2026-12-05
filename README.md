@@ -181,7 +181,7 @@ sudo zerror-web passwd
 
 - 运行原版 ZError AppImage，不修改业务代码
 - Xvfb 提供虚拟显示，x11vnc 只监听本机
-- Python 标准库实现网关：密码登录、Cookie 会话、静态文件、WebSocket 代理、文件上传
+- Python 标准库实现网关：fnOS 统一网关 / 密码登录、Cookie 会话、静态文件、WebSocket 代理、文件上传
 - 无 Node.js、无数据库、无外部依赖；Python 用系统自带或 fnOS 的 `python312`
 - 内置 Mesa 软件渲染、fontconfig、Noto CJK 字体与 XKB 数据，尽量做到开箱即用
 
