@@ -1,4 +1,4 @@
-﻿// Package main implements zerror-fnos: the native fnOS/Linux adapter for ZError.
+// Package main implements zerror-fnos: the native fnOS/Linux adapter for ZError.
 //
 // It replaces the previous Python gateway + shell supervisor with a single
 // statically linked Go binary that owns the whole runtime:

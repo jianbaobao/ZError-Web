@@ -1,4 +1,4 @@
-﻿ZError 题库 · Web 版安装说明
+ZError 题库 · Web 版安装说明
 =================================
 
 GitHub 项目：https://github.com/jianbaobao/ZError-Web

@@ -1,4 +1,4 @@
-﻿# ZError 题库 · Web 部署版
+# ZError 题库 · Web 部署版
 
 把 [ZError](https://github.com/Miaozeqiu/ZError)（Tauri + Vue 的 AI 题库桌面程序）封装成
 **浏览器可用**的安装包，支持：
