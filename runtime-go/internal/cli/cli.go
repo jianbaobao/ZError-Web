@@ -146,7 +146,18 @@ func runService(version string) int {
 		log.Printf("files: %s", fstore.Root)
 	}
 	apiHandler.SetProxy(proxy.New())
+	var sstore *secret.Store
+	if opened, serr := secret.New(filepath.Join(cfg.Data, "secure")); serr != nil {
+		log.Printf("secret: 配置存储不可用（%v）", serr)
+	} else {
+		sstore = opened
+		apiHandler.SetSecrets(sstore)
+		log.Printf("secret: %s", filepath.Join(cfg.Data, "secure"))
+	}
 	ocsServer := ocs.New(zstore, log)
+	if sstore != nil {
+		ocsServer.SetAnswerer(ocs.NewAnswerer(zstore, sstore, true))
+	}
 	apiHandler.SetOCS(ocsServer)
 	if ocsPort := os.Getenv("ZERROR_OCS_PORT"); ocsPort != "" {
 		if n, convErr := strconv.Atoi(ocsPort); convErr == nil {
@@ -156,12 +167,6 @@ func runService(version string) int {
 		}
 	}
 	defer ocsServer.Stop()
-	if sstore, serr := secret.New(filepath.Join(cfg.Data, "secure")); serr != nil {
-		log.Printf("secret: 配置存储不可用（%v）", serr)
-	} else {
-		apiHandler.SetSecrets(sstore)
-		log.Printf("secret: %s", filepath.Join(cfg.Data, "secure"))
-	}
 	handler.SetAPI(apiHandler)
 	defer zstore.Close()
 	log.Printf("api: 已挂载 /api（数据库 %s，首次访问时自动打开）", zstore.Path())
@@ -268,7 +273,18 @@ func runServeOnly(args []string) int {
 		log.Printf("files: %s", fstore.Root)
 	}
 	apiHandler.SetProxy(proxy.New())
+	var sstore *secret.Store
+	if opened, serr := secret.New(filepath.Join(cfg.Data, "secure")); serr != nil {
+		log.Printf("secret: 配置存储不可用（%v）", serr)
+	} else {
+		sstore = opened
+		apiHandler.SetSecrets(sstore)
+		log.Printf("secret: %s", filepath.Join(cfg.Data, "secure"))
+	}
 	ocsServer := ocs.New(zstore, log)
+	if sstore != nil {
+		ocsServer.SetAnswerer(ocs.NewAnswerer(zstore, sstore, true))
+	}
 	apiHandler.SetOCS(ocsServer)
 	if ocsPort := os.Getenv("ZERROR_OCS_PORT"); ocsPort != "" {
 		if n, convErr := strconv.Atoi(ocsPort); convErr == nil {
@@ -278,12 +294,6 @@ func runServeOnly(args []string) int {
 		}
 	}
 	defer ocsServer.Stop()
-	if sstore, serr := secret.New(filepath.Join(cfg.Data, "secure")); serr != nil {
-		log.Printf("secret: 配置存储不可用（%v）", serr)
-	} else {
-		apiHandler.SetSecrets(sstore)
-		log.Printf("secret: %s", filepath.Join(cfg.Data, "secure"))
-	}
 	handler.SetAPI(apiHandler)
 	defer zstore.Close()
 	log.Printf("api: %s", zstore.Path())

@@ -37,18 +37,28 @@ type Status struct {
 
 // Server owns the OCS listener lifecycle.
 type Server struct {
-	store *zdb.Store
-	log   *logx.Logger
+	store  *zdb.Store
+	log    *logx.Logger
+	answer QuestionAnswerer // optional AI fallback; nil disables it
 
 	mu   sync.Mutex
 	srv  *http.Server
 	port int
 }
 
+// QuestionAnswerer answers a question with the configured model and optionally
+// stores it. Implemented by AIAnswerer.
+type QuestionAnswerer interface {
+	Answer(ctx context.Context, title, options, queryType string) (answer string, savedID int64, err error)
+}
+
 // New builds the OCS server bound to the question-bank store.
 func New(store *zdb.Store, log *logx.Logger) *Server {
 	return &Server{store: store, log: log}
 }
+
+// SetAnswerer enables the model fallback for questions missing from the bank.
+func (s *Server) SetAnswerer(a QuestionAnswerer) { s.answer = a }
 
 // Start binds the listener and serves in the background.
 func (s *Server) Start(port int) (Status, error) {
@@ -192,9 +202,34 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(hits) == 0 {
+		if s.answer == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"code": 1, "message": "题库中没有这道题"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 150*time.Second)
+		defer cancel()
+		answer, savedID, err := s.answer.Answer(ctx, req.Title, req.Options, req.Type)
+		if err != nil {
+			if s.log != nil {
+				s.log.Printf("ocs: AI 作答失败: %v", err)
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"code": 1, "message": "AI 作答失败：" + err.Error()})
+			return
+		}
+		if strings.TrimSpace(answer) == "" {
+			writeJSON(w, http.StatusOK, map[string]any{"code": 1, "message": "AI 没有给出答案"})
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"code":    1,
-			"message": "题库中没有这道题（Web 版暂不调用 AI 兜底）",
+			"code": 0,
+			"data": map[string]any{
+				"id":                    savedID,
+				"question":              req.Title,
+				"answer":                answer,
+				"is_ai":                 true,
+				"is_pending_correction": false,
+			},
+			"message": "AI 作答",
 		})
 		return
 	}
