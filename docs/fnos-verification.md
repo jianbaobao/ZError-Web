@@ -37,6 +37,40 @@
 >
 > 下面 10 步主要针对这三件事。任何一步不符合预期就把对应命令的输出发回来。
 
+## 出问题时先跑自检
+
+2.19.0 起内置 `doctor`，它把「路径权限 / 运行依赖 / X 显示 / 网关 socket /
+Web 前端 / 题库与加密配置」逐项列出来，失败项直接给出原因：
+
+```bash
+# 飞牛上（用应用实际的 root 与数据目录）
+sudo /var/apps/zerror/target/server/bin/zerror-fnos doctor \
+  ZERROR_ROOT=/var/apps/zerror/target/server \
+  ZERROR_WEB_DATA=/var/apps/zerror/var/web
+
+# Linux 一键包
+sudo /opt/zerror-web/bin/zerror-fnos doctor
+```
+
+输出示例：
+
+```
+路径与权限
+  [ OK ] CPU 架构                 amd64
+  [ OK ] 程序目录                   /opt/zerror-web（只读即可）
+  [ OK ] 数据目录                   /var/lib/zerror-web
+运行依赖
+  [ OK ] Xvfb                   /opt/zerror-web/bin/Xvfb
+  [ OK ] ZError 运行文件            /var/lib/zerror-web/app/AppRun（已展开）
+  [WARN] Chrome/Chromium        未找到，browser_* 命令不可用（其他功能不受影响）
+网关与端口
+  [ OK ] 运行模式                   飞牛统一网关（只监听 Unix socket）
+  [ OK ] 网关 socket              /var/apps/zerror/target/app.sock（应答 200）
+```
+
+`[FAIL]` 一定是真问题；`[WARN]` 多数不影响使用。
+把 `doctor` 的完整输出贴给我，比贴日志更快定位。
+
 ## 0. 前置信息（请先记录）
 
 ```bash

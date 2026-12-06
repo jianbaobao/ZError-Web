@@ -623,6 +623,21 @@ func displayStale(lockPath, socketPath string) bool {
 	return true
 }
 
+// DisplayStaleFile reports whether an X lock file belongs to a dead server.
+// Exported so the doctor command can report stale locks without importing the
+// probe internals.
+func DisplayStaleFile(lockPath string) bool {
+	raw, err := os.ReadFile(lockPath)
+	if err != nil {
+		return false
+	}
+	text := strings.TrimSpace(string(raw))
+	if pid, convErr := strconv.Atoi(text); convErr == nil && pid > 0 {
+		return !processAlive(pid)
+	}
+	return true
+}
+
 // processAlive reports whether a PID is running and not a zombie.
 func processAlive(pid int) bool {
 	proc, err := os.FindProcess(pid)

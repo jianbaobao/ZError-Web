@@ -48,6 +48,8 @@ func Run(version string, args []string) int {
 		return runPasswd(args[1:])
 	case "url":
 		return runURL()
+	case "doctor", "check":
+		return runDoctor(version)
 	case "version", "--version", "-v":
 		fmt.Println("zerror-fnos", version)
 		return 0
@@ -80,6 +82,7 @@ func printHelp(version string) {
   zerror-fnos serve          只启动 HTTP 网关（调试用）
   zerror-fnos passwd [密码]  设置网页访问密码
   zerror-fnos url            显示访问地址
+  zerror-fnos doctor         运行环境自检（路径/依赖/网关/数据）
   zerror-fnos version        显示版本
 
 环境变量:
