@@ -16,6 +16,7 @@ import (
 	"zerror-fnos/internal/api"
 	"zerror-fnos/internal/auth"
 	"zerror-fnos/internal/config"
+	"zerror-fnos/internal/files"
 	"zerror-fnos/internal/gateway"
 	"zerror-fnos/internal/logx"
 	"zerror-fnos/internal/supervisor"
@@ -134,7 +135,14 @@ func runService(version string) int {
 
 	handler := gateway.New(cfg, store, log, sup.VNCAddr())
 	zstore := zdb.NewStore(cfg.Home())
-	handler.SetAPI(api.New(zstore, log))
+	apiHandler := api.New(zstore, log)
+	if fstore, ferr := files.New(cfg.Files()); ferr != nil {
+		log.Printf("files: 用户文件目录不可用（%v）", ferr)
+	} else {
+		apiHandler.SetFiles(fstore)
+		log.Printf("files: %s", fstore.Root)
+	}
+	handler.SetAPI(apiHandler)
 	defer zstore.Close()
 	log.Printf("api: 已挂载 /api（数据库 %s，首次访问时自动打开）", zstore.Path())
 	srv := &http.Server{
@@ -232,7 +240,14 @@ func runServeOnly(args []string) int {
 	}
 	handler := gateway.New(cfg, store, log, vnc)
 	zstore := zdb.NewStore(cfg.Home())
-	handler.SetAPI(api.New(zstore, log))
+	apiHandler := api.New(zstore, log)
+	if fstore, ferr := files.New(cfg.Files()); ferr != nil {
+		log.Printf("files: 用户文件目录不可用（%v）", ferr)
+	} else {
+		apiHandler.SetFiles(fstore)
+		log.Printf("files: %s", fstore.Root)
+	}
+	handler.SetAPI(apiHandler)
 	defer zstore.Close()
 	log.Printf("api: %s", zstore.Path())
 	if cfg.SPA() != "" {

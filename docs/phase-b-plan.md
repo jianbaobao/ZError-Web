@@ -30,65 +30,57 @@
 - **内嵌浏览器**：`browser_*`（open/navigate/cdp/screenshot…，约 40 个）
 - **平台**：`app_update_target` `clear_macos_quarantine` `segment_text` `stat_local_file`
 
-## 已完成（2.4.1 / 2.4.2）
+## 已完成（2.5.0 / 2.6.0）
 
-B1 **后端已全部落地**，前端只剩适配层：
+**B1 题库 + B2 文件** 已打通，Web 模式是可用状态。
 
-- `internal/zdb`：纯 Go SQLite 数据层，读写 ZError 的 `airesponses.db`
-  - 复用 ZError 数据库，写入后立即出现在 ZError 界面
-  - 内置 ZError 的三个 SQL 标量函数（`ze_search_text` / `ze_match_title` / `ze_title_grams`），
-    保证外部写入时 ZError 的搜索触发器仍在维护 FTS 索引
-  - 惰性连接 + 建表检测：ZError 首次启动创建数据库后自动可用
-- `internal/api`：`POST /api/invoke` 命令分发，`GET /api/health`
-  - 2.4.1：REST 形式的 `/api/folders`、`/api/questions`
-  - 2.4.2：改为与 Tauri 命令同名的 `/api/invoke`，参数兼容 camelCase/snake_case，
-    返回 snake_case，前端可近乎 1:1 替换 `invoke()`
-  - 已实现：文件夹 8 个命令、题目读取 10 个命令、题目写入 8 个命令
-- 鉴权：端口模式走 Cookie 会话，fnOS 模式走统一网关身份头
+### B1（2.5.0）
 
-已验证：通过 `/api/invoke` 完成建夹、加题、分页、搜索、统计、路径、改名、更新、
-待修正、复制、移动、递归、批量删除、清空、删除文件夹全流程，
-数据在 ZError 原生界面「题目管理器」中实时可见。
+- `web/`：构建说明 + `zerror-web-bridge.js`（注入 `__TAURI_INTERNALS__`，
+  把 `invoke` 转发到 `/api/invoke`，插件命令按 Web 能力降级）
+- `runtime-go/internal/api`：`POST /api/invoke` 命令分发（题库 26 个命令）
+- `runtime-go/internal/zdb`：纯 Go SQLite 数据层 + 数据库自举
+- `runtime-go/internal/gateway`：SPA 静态服务（长缓存 + SPA 回退）
+- `zerror-fnos run --web`：纯 Web 模式，不启动 Xvfb/ZError/x11vnc
+
+### B2（2.6.0）
+
+桌面端的「选文件 → 读路径 → 写路径」在浏览器里没有对应物，改为文件句柄 + 服务端存储：
+
+- `runtime-go/internal/files`：用户文件存储（200 MiB 上限、安全文件名、
+  20 字符随机 id、路径穿越防护）
+- `GET/POST/DELETE /api/files`、`GET /api/files/{id}`（带 RFC 5987 中文文件名）
+- 浏览器桥：
+  - `plugin:dialog|open` → 页面内 `<input type=file>` → 上传 → 返回 `web-file://<id>`
+  - `plugin:fs|read_file` / `read_text_file` → 取回字节
+  - `plugin:dialog|save` → 返回 `web-save://<id>/<name>`
+  - `plugin:fs|write_file` / `write_text_file` → 上传后触发浏览器下载
+  - 其余 fs 操作（`read_dir` 等）明确抛错，由调用方降级
+
+实测：浏览器里「添加题目」表单提交后题目落库并回显；
+文件上传/下载/删除、UTF-8 文件名、鉴权、404/400 边界全部正确。
 
 ## 待办（后续批次）
 
 | 批次 | 状态 | 说明 |
 | --- | --- | --- |
-| B1 数据层 + invoke 分发 | ✅ 已完成 | `/api/invoke` 覆盖题库命令 |
-| B1 前端切换 | ⏳ 待做 | `PlatformAdapter` + `web.ts` 把 `invoke` 映射到 `/api/invoke` |
-| B2 文件 API | ⏳ 待做 | fs/dialog → 服务端文件列表/读写/上传 |
-| B3 网络与事件 | ⏳ 待做 | plugin-http 代理、event → SSE/WebSocket |
-| B4 浏览器原生 | ⏳ 待做 | clipboard/opener/window/path |
+| B1 题库（后端 + 前端） | ✅ 2.5.0 | `/api/invoke` + 内置前端 |
+| B2 文件 API | ✅ 2.6.0 | `/api/files` + 浏览器文件桥 |
+| B3 网络与事件 | ⏳ 待做 | plugin-http 服务端代理、event → SSE |
+| B4 浏览器原生 | ⏳ 待做 | clipboard/opener 已降级，余下细节 |
 | B5 内嵌浏览器 | ⏳ 待做 | browser_* → 服务端 headless Chromium（最大风险） |
-| B6 收尾 | ⏳ 待做 | updater/process/webview |
+| B6 模型 / OCS | ⏳ 待做 | 加密 vault 与 warp 服务需要独立设计 |
 
-## 详细拆解（B1 前端切换）
+## 为什么模型 / OCS 还没迁
 
-1. 新建 `src/services/platform/adapter.ts`：
-   ```ts
-   export interface PlatformAdapter {
-     kind: 'tauri' | 'web'
-     invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T>
-     readFile(path: string): Promise<Uint8Array>
-     writeFile(path: string, data: Uint8Array): Promise<void>
-   }
-   ```
-2. `platform/tauri.ts` 用现有 `@tauri-apps/api/core`；
-   `platform/web.ts`：
-   ```ts
-   async invoke(cmd, args) {
-     const r = await fetch(new URL('api/invoke', document.baseURI), {
-       method: 'POST',
-       headers: {'Content-Type': 'application/json'},
-       body: JSON.stringify({cmd, args}),
-     })
-     if (!r.ok) throw new Error((await r.json()).error)
-     return r.json()
-   }
-   ```
-3. 用 `VITE_PLATFORM=web` 构建浏览器版，验证题库 CRUD。
+- 模型配置存放在 `secure/vault.enc`（ring AEAD + 系统密钥环），
+  Go 侧要以相同密钥派生和 AEAD 参数实现才能读写，写错会损坏用户配置。
+- OCS 是 Rust 里的 warp 服务，涉及请求转发、浏览器会话与鉴权，
+  需要单独立项而不是顺手改。
 
-其他批次细节见上文「迁移策略」。
+两者在 Web 模式下返回「类型正确的空值」，界面按「未配置/未启动」处理，
+不会报错；需要这两项功能时用默认的桌面串流模式即可。
+
 
 ### 分层原则
 

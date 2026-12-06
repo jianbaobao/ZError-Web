@@ -1,4 +1,4 @@
-﻿// Package api exposes ZError's Tauri commands over HTTP.
+// Package api exposes ZError's Tauri commands over HTTP.
 //
 // The single endpoint POST /api/invoke accepts {"cmd": "...", "args": {...}}
 // and returns the same JSON the Rust command would return. Argument keys are
@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"strings"
 
+	"zerror-fnos/internal/files"
 	"zerror-fnos/internal/logx"
 	"zerror-fnos/internal/zdb"
 )
@@ -22,6 +23,7 @@ import (
 // Handler serves the invoke API.
 type Handler struct {
 	store *zdb.Store
+	files *files.Store
 	log   *logx.Logger
 }
 
@@ -30,9 +32,17 @@ func New(store *zdb.Store, log *logx.Logger) *Handler {
 	return &Handler{store: store, log: log}
 }
 
+// SetFiles attaches the user file store (phase B, B2). Without it the
+// /api/files endpoints report 503.
+func (h *Handler) SetFiles(store *files.Store) { h.files = store }
+
 // ServeHTTP routes /api/... requests (the gateway strips the fnOS prefix).
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api"), "/")
+	if path == "/files" || strings.HasPrefix(path, "/files/") {
+		h.handleFiles(w, r, strings.TrimPrefix(path, "/files"))
+		return
+	}
 	switch path {
 	case "", "/", "/health":
 		h.handleHealth(w, r)

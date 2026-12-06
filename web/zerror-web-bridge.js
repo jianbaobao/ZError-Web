@@ -43,6 +43,79 @@
           return Promise.reject(new Error('web 环境不支持该命令: ' + cmd))
         }
 
+        // ---- 文件桥（阶段 B / B2）----
+        // 桌面端读写真实路径；浏览器里改为：选文件 → 上传到 /api/files →
+        // 拿到 web-file://<id> 句柄 → read_file 再取回字节。
+        var saveNames = {}
+        var saveSeq = 0
+
+        function pickFile(args) {
+          return new Promise(function (resolve, reject) {
+            var input = document.createElement('input')
+            input.type = 'file'
+            input.style.position = 'fixed'
+            input.style.left = '-9999px'
+            if (args && args.filters && args.filters.length) {
+              var exts = []
+              args.filters.forEach(function (f) {
+                ;(f.extensions || []).forEach(function (e) {
+                  exts.push('.' + e)
+                })
+              })
+              if (exts.length) input.accept = exts.join(',')
+            }
+            if (args && args.multiple) input.multiple = true
+            input.addEventListener('change', function () {
+              var files = Array.prototype.slice.call(input.files || [])
+              input.remove()
+              if (!files.length) {
+                resolve(args && args.multiple ? [] : null)
+                return
+              }
+              var uploads = files.map(uploadFile)
+              Promise.all(uploads)
+                .then(function (handles) {
+                  resolve(args && args.multiple ? handles : handles[0])
+                })
+                .catch(reject)
+            })
+            document.body.appendChild(input)
+            input.click()
+          })
+        }
+
+        function uploadFile(file) {
+          return fetch(base + 'api/files?name=' + encodeURIComponent(file.name), {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: file,
+          })
+            .then(function (r) {
+              return r.text().then(function (t) {
+                var data = null
+                try {
+                  data = JSON.parse(t)
+                } catch (e) {}
+                if (!r.ok) throw new Error((data && data.error) || '上传失败')
+                return 'web-file://' + data.id
+              })
+            })
+        }
+
+        function fileID(path) {
+          return String(path).slice('web-file://'.length)
+        }
+
+        function downloadByID(id, name) {
+          var a = document.createElement('a')
+          a.href = base + 'api/files/' + encodeURIComponent(id)
+          a.download = name || ''
+          document.body.appendChild(a)
+          a.click()
+          a.remove()
+        }
+
         function pluginInvoke(cmd, args) {
           var name = cmd.slice('plugin:'.length)
           var bar = name.indexOf('|')
@@ -113,9 +186,70 @@
             return Promise.resolve(null)
           }
           if (plugin === 'dialog') {
-            // 原生文件框在 Web 端由页面内的 <input type=file> 承担。
-            if (op === 'open' || op === 'save') return Promise.resolve(null)
+            if (op === 'open') return pickFile(args)
+            if (op === 'save') {
+              var sid = 'save-' + ++saveSeq
+              var sname = args.defaultPath ? String(args.defaultPath).split(/[\\/]/).pop() : 'download.txt'
+              saveNames[sid] = sname
+              return Promise.resolve('web-save://' + sid + '/' + sname)
+            }
             return Promise.resolve(null)
+          }
+          if (plugin === 'fs') {
+            if (op === 'read_file') {
+              var p = String(args.path || '')
+              if (p.indexOf('web-file://') === 0) {
+                return fetch(base + 'api/files/' + encodeURIComponent(fileID(p)), {
+                  credentials: 'same-origin',
+                }).then(function (r) {
+                  if (!r.ok) throw new Error('读取文件失败: ' + r.status)
+                  return r.arrayBuffer().then(function (buf) {
+                    return Array.from(new Uint8Array(buf))
+                  })
+                })
+              }
+              return unsupported(cmd)
+            }
+            if (op === 'read_text_file') {
+              var tp = String(args.path || '')
+              if (tp.indexOf('web-file://') === 0) {
+                return fetch(base + 'api/files/' + encodeURIComponent(fileID(tp)), {
+                  credentials: 'same-origin',
+                }).then(function (r) {
+                  if (!r.ok) throw new Error('读取文件失败: ' + r.status)
+                  return r.text()
+                })
+              }
+              return unsupported(cmd)
+            }
+            if (op === 'write_file' || op === 'write_text_file') {
+              var wp = String(args.path || '')
+              if (wp.indexOf('web-save://') === 0) {
+                var fname = wp.split('/').pop()
+                var blob =
+                  op === 'write_text_file'
+                    ? new Blob([String(args.data == null ? '' : args.data)])
+                    : new Blob([new Uint8Array(args.data || [])])
+                return fetch(base + 'api/files?name=' + encodeURIComponent(fname), {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: { 'Content-Type': 'application/octet-stream' },
+                  body: blob,
+                })
+                  .then(function (r) {
+                    return r.json()
+                  })
+                  .then(function (meta) {
+                    downloadByID(meta.id, meta.name)
+                    return null
+                  })
+              }
+              return unsupported(cmd)
+            }
+            if (op === 'exists') return Promise.resolve(false)
+            if (op === 'mkdir') return Promise.resolve(null)
+            if (op === 'remove') return Promise.resolve(null)
+            return unsupported(cmd)
           }
           return unsupported(cmd)
         }

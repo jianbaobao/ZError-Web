@@ -104,6 +104,10 @@ func resolveRoot() (string, error) {
 // Logs, Secure, Uploads, AppDir, Home are the derived state directories.
 func (c *Config) Logs() string    { return filepath.Join(c.Data, "logs") }
 func (c *Config) Secure() string  { return filepath.Join(c.Data, "secure") }
+// Files is the user file store used by the web UI import/export.
+func (c *Config) Files() string { return filepath.Join(c.Data, "files") }
+
+// Uploads is the share-upload directory.
 func (c *Config) Uploads() string { return filepath.Join(c.Data, "uploads") }
 func (c *Config) AppDir() string  { return filepath.Join(c.Data, "app") }
 func (c *Config) Home() string    { return filepath.Join(c.Data, "home") }
