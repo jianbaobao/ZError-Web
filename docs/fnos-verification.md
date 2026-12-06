@@ -1,0 +1,193 @@
+# 飞牛 fnOS 真机验证清单
+
+> 本文用于在**真实飞牛设备**上验收 ZError 的 fnOS 安装包。
+> 代码侧所有验证都是在 Linux 上用 Unix socket 模拟网关完成的，
+> **真机上的应用中心安装、桌面窗口、统一网关前缀转发这三件事无法在开发机上验证**，
+> 请按下面顺序过一遍，任何一步不符合预期就把对应命令的输出发回来。
+
+## 0. 前置信息（请先记录）
+
+```bash
+# 在飞牛 SSH 里执行
+uname -m                       # 必须是 x86_64
+cat /etc/os-release | head -3
+fnOS 版本（系统设置 → 关于）
+```
+
+安装包要求：`platform=x86`、`os_min_version=1.1.3100`（统一网关需要这个版本以上）。
+
+## 1. 安装
+
+应用中心 → 手动安装 → 选择 `zerror-fnos-x86-<版本>.fpk`。
+
+**预期**：进度条走完，应用出现在「已安装」，图标可见，点击能打开一个窗口。
+
+**如果失败**，请贴：
+
+```bash
+sudo appcenter-cli install-fpk /path/to/zerror-fnos-x86-<版本>.fpk
+sudo tail -100 /var/log/trim_app_center.log
+sudo journalctl -u trim_app_center -n 100 --no-pager
+```
+
+常见原因：`os_min_version` 低于设备版本、架构不是 x86、磁盘剩余空间不足
+（包约 224 MB，安装后需要约 700 MB）。
+
+## 2. 进程与端口
+
+```bash
+sudo systemctl status zerror --no-pager
+ps aux | grep -E 'zerror|Xvfb|x11vnc' | grep -v grep
+sudo ls -l /var/apps/zerror/app.sock
+sudo ls -l /var/apps/zerror/server/bin/zerror-fnos
+```
+
+**预期**：只有一个 `zerror-fnos` 进程；`app.sock` 存在且属主为应用用户；
+**不应**出现 `python3` 或 `supervisor` 之类的进程（架构已改为单二进制）。
+
+日志：
+
+```bash
+sudo tail -50 /var/apps/zerror/var/web/logs/runtime.log
+```
+
+**预期**能看到类似：
+
+```
+browser: 内嵌浏览器就绪（按需启动 Chrome）
+api: 已挂载 /api
+gateway: /app/zerror → app.sock
+```
+
+## 3. 桌面窗口（iframe + 统一网关）
+
+从桌面点开 ZError 图标。
+
+**预期**：
+
+- 窗口内直接显示 ZError 界面（**不是**新标签页，**没有**自己的登录页）
+- 地址栏是飞牛的地址，路径形如 `/app/zerror/`
+- 首次打开能正常看到题库 / 科目 / 设置等页面
+
+**如果白屏或跳登录**，请在浏览器 F12 → Network 里看：
+
+- 是否有 403（说明网关没拿到 `X-Trim-Userid`）
+- 是否有 404（说明 `gatewayPrefix` 与实际路径不一致）
+
+贴出：
+
+```bash
+sudo cat /var/apps/zerror/app/ui/config
+sudo tail -50 /var/apps/zerror/var/web/logs/runtime.log
+```
+
+## 4. 题库功能
+
+窗口内操作：新建文件夹 → 添加一道题 → 搜索 → 编辑 → 删除。
+
+**预期**：全部即时生效，刷新页面后数据仍在。
+
+数据位置：`/var/apps/zerror/var/web/home/.local/share/zerror/airesponses.db`
+
+## 5. AI 模型配置
+
+设置 → 模型 → 填一个 OpenAI 兼容平台（地址 + 密钥 + 模型名）→ 设为答题模型。
+
+**预期**：保存成功，密钥输入框不显示明文，刷新后仍在。
+
+> Web 版的密钥存在 `/var/apps/zerror/var/web/secure/documents.enc`（AES-256-GCM），
+> **与桌面版互不相通**，这是刻意设计。
+
+## 6. OCS 答题服务
+
+首页 → 「启动服务」→ 若提示未选模型，点「仍然开启」。
+
+**预期**：地址显示 `http://127.0.0.1:3000`，状态点变绿。
+
+```bash
+# 在飞牛本机
+curl -s http://127.0.0.1:3000/api/status
+curl -s -X POST -H 'Content-Type: application/json' \
+  -d '{"title":"1+1=?","type":"single"}' http://127.0.0.1:3000/query
+```
+
+**预期**：第一步返回 `{"success":true,...}`；
+第二步返回 `code:0`（题库有这道题）或 `code:1` 且消息说明 AI 已作答/未配置模型。
+
+再从**局域网另一台机器**用飞牛 IP 访问同一个端口，确认 CORS 预检正常：
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X OPTIONS http://<飞牛IP>:3000/query
+# 预期 204
+```
+
+## 7. 请求记录
+
+在 OCS 发几条请求后，回到窗口首页看「请求记录」。
+
+**预期**：列表出现记录，含时间、状态码、IP、耗时。
+
+若列表仍为空，请贴：
+
+```bash
+curl -s -X POST -H 'Content-Type: application/json' \
+  -d '{"title":"x"}' http://127.0.0.1:3000/query > /dev/null
+sudo tail -30 /var/apps/zerror/var/web/logs/runtime.log | grep -i ocs
+```
+
+## 8. 科目与知识图谱
+
+科目 → 新建科目 → 打开它。
+
+**预期**：能进入科目页，图谱区域显示「让 Agent 绘制」提示，时间线为空。
+
+## 9. 内嵌浏览器（可选）
+
+Agent 对话里让它打开一个网页。
+
+**预期**：浏览器面板出现画面，约 10–20 fps 刷新，点击能生效。
+
+**如果面板空白**，先确认设备上有没有 Chrome：
+
+```bash
+which google-chrome chromium chromium-browser microsoft-edge
+```
+
+没有的话这个功能会明确报「未找到 Chrome/Chromium」，属于预期行为。
+
+## 10. 停止 / 升级 / 卸载
+
+```bash
+# 停止
+sudo systemctl stop zerror
+ps aux | grep -E 'zerror|Xvfb|x11vnc' | grep -v grep     # 应该都消失了
+
+# 升级：应用中心再次安装新版本，数据应保留
+sudo ls -l /var/apps/zerror/var/web/home/.local/share/zerror/airesponses.db
+sudo ls -l /var/apps/zerror/var/web/secure/
+
+# 卸载：应用中心卸载，确认残留清理
+sudo ls -l /var/apps/zerror 2>&1       # 应提示不存在
+sudo ls -l /tmp/.zx 2>&1               # 应提示不存在
+```
+
+## 反馈模板
+
+```
+飞牛版本：
+设备架构：
+安装包版本：
+卡在第几步：
+该步实际输出：
+（附上对应的日志片段）
+```
+
+## 已知的、非缺陷的行为
+
+| 现象 | 说明 |
+| --- | --- |
+| Web 版模型配置与桌面版不共享 | 刻意设计，避免写坏桌面版的 vault |
+| OCS 请求记录里「问题」列可能为空 | 只有 `/query` 写入日志，其他路径不记 |
+| 内嵌浏览器镜像约 10–20 fps | 截图推流，不是真实视频流 |
+| 浏览器网络面板部分条目耗时为 0 | 命中缓存或不发请求的资源 |
+| 没有 Chrome 时内嵌浏览器不可用 | 会明确报错，不影响其他功能 |

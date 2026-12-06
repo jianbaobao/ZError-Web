@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
         if (window.__TAURI_INTERNALS__) return
 
         var base = (function () {
@@ -34,6 +34,52 @@
 
         function unregisterCallback(id) {
           delete callbacks[id]
+        }
+
+        // ---- 剪贴板（阶段 B / B4）----
+        // navigator.clipboard 只在安全上下文存在：127.0.0.1 算安全，
+        // 但飞牛/局域网用 http://<ip>:<port> 打开时它是 undefined。
+        // 因此写入必须有 execCommand 兜底，否则「复制答案」会静默失效。
+        function copyText(text) {
+          if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text).catch(function () {
+              return legacyCopy(text)
+            })
+          }
+          return legacyCopy(text)
+        }
+
+        function legacyCopy(text) {
+          try {
+            var area = document.createElement('textarea')
+            area.value = text
+            area.setAttribute('readonly', '')
+            area.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'
+            document.body.appendChild(area)
+            var selection = document.getSelection()
+            var previous = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null
+            area.select()
+            area.setSelectionRange(0, area.value.length)
+            var ok = false
+            try { ok = document.execCommand('copy') } catch (e) { ok = false }
+            document.body.removeChild(area)
+            if (previous && selection) {
+              selection.removeAllRanges()
+              selection.addRange(previous)
+            }
+            if (!ok) throw new Error('浏览器拒绝了复制操作')
+            return null
+          } catch (error) {
+            throw new Error('复制失败：' + (error && error.message ? error.message : error))
+          }
+        }
+
+        function readClipboardText() {
+          if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.readText().catch(function () { return '' })
+          }
+          // 非安全上下文读不到剪贴板，返回空串让调用方按「无内容」处理。
+          return Promise.resolve('')
         }
 
         // 插件命令（fs / dialog / clipboard…）在浏览器里没有对应的原生能力。
@@ -230,14 +276,9 @@
             return unsupported(cmd)
           }
           if (plugin === 'clipboard-manager') {
-            if (op === 'write_text' && navigator.clipboard) {
-              return navigator.clipboard.writeText(args.text || '').then(function () {
-                return null
-              })
-            }
-            if (op === 'read_text' && navigator.clipboard) {
-              return navigator.clipboard.readText()
-            }
+            var text = String(args.text == null ? '' : args.text)
+            if (op === 'write_text') return copyText(text)
+            if (op === 'read_text') return readClipboardText()
             return Promise.resolve(null)
           }
           if (plugin === 'opener') {

@@ -355,6 +355,39 @@ webview 覆盖层，改用**服务端 headless Chrome + CDP**，界面按截图�
 `Invalid base URL`，`document.baseURI` 才是绝对地址 —— 用错会导致
 推流静默不生效、只能退回轮询。
 
+### B4（2.18.0）浏览器原生能力收尾
+
+剩下的是剪贴板、文件选择、外链打开这些「浏览器原生」命令。
+
+- **剪贴板写入**：`navigator.clipboard` 只在**安全上下文**存在。飞牛/局域网用
+  `http://<ip>:<port>` 打开时它是 `undefined`，之前的实现会静默什么都不做 ——
+  现在改成：安全上下文优先用 `navigator.clipboard`，失败或不可用都回落到
+  `textarea + document.execCommand('copy')`（保留原选区），两者都失败时抛出
+  「复制失败」的具体原因，不再静默
+- **剪贴板读取**：非安全上下文读不到，返回空串让调用方按「无内容」处理
+- **文件选择 / 保存**：`dialog.open` 走页面内 `<input type=file>` → 上传到
+  `/api/files` → 得到 `web-file://<id>` 句柄；`dialog.save` 返回 `web-save://`，
+  写入时 POST 到 `/api/files` 再触发下载。这条链早已可用
+- **外链打开**：`opener.open_url` → `window.open`
+
+实测：受限于无头 Chrome 没有剪贴板权限，`execCommand('copy')` 返回 false，
+此时命令给出 `复制失败：浏览器拒绝了复制操作` —— 说明兜底链路确实被执行，
+且失败有明确反馈。真实浏览器在 http 源下 `execCommand` 是可用路径。
+
+同时修掉一个自己造成的返工：`dist/index.html` 因反复注入 shim 累积了 3 份
+`installBrowserShim` 定义与调用，把 `__TAURI_INTERNALS__` 弄没了（页面白是白在
+"没有报错"上）。现在清理为单份，并在注入前用 `node --check` 校验可解析。
+
+## 飞牛真机验证
+
+代码侧验证全部是 Linux 上用 Unix socket 模拟网关完成的。
+**真机上的应用中心安装、桌面窗口、统一网关前缀转发无法在开发机验证。**
+
+已产出 [fnos-verification.md](fnos-verification.md)：10 步清单
+（安装 → 进程端口 → 桌面窗口 → 题库 → 模型 → OCS → 请求记录 → 科目 →
+内嵌浏览器 → 停止/升级/卸载），每步都给了预期结果、失败时要贴的命令与日志，
+并附「已知的非缺陷行为」表。
+
 ## 待办（后续批次）
 
 | 批次 | 状态 | 说明 |
@@ -364,9 +397,10 @@ webview 覆盖层，改用**服务端 headless Chrome + CDP**，界面按截图�
 | B9 请求记录、B10 图片题 | ✅ 2.11 / 2.12 | |
 | B11–B13 科目/图谱/活动 | ✅ 2.13 / 2.14 | |
 | B14–B15 复习/合并拆分 | ✅ 2.15.0 | |
-| B5 内嵌浏览器 | ✅ 2.16.0 | headless Chrome + CDP + 截图镜像 |
+| B5 内嵌浏览器 | ✅ 2.16.0 | headless Chrome + CDP |
 | B16 网络面板、B17 镜像提速 | ✅ 2.17.0 | 环形缓冲 + screencast 推流 |
-| B4 浏览器原生细节 | ⏳ 待做 | 剪贴板写入、文件选择等零星项 |
+| B4 浏览器原生细节 | ✅ 2.18.0 | 剪贴板兜底、文件桥、外链 |
+| **真机验证** | ⏳ 待你执行 | 见 [fnos-verification.md](fnos-verification.md) |
 
 ## 与桌面版的差异（有意为之）
 

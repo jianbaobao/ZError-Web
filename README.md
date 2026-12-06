@@ -69,7 +69,7 @@ sudo /opt/zerror-web/uninstall.sh --purge  # 删除数据
 ![fnOS 窗口内运行](screenshots/fnos-window.png)
 
 1. 从 [Releases](https://github.com/jianbaobao/ZError-Web/releases) 下载
-   `zerror-fnos-x86-2.17.0.fpk`
+   `zerror-fnos-x86-2.18.0.fpk`
 2. 打开飞牛「应用中心 → 手动安装」，选择该 `.fpk`
 3. 安装完成后点击桌面上的「ZError 题库」图标
 4. 首次启动需要展开运行文件，约 10–20 秒；之后秒开
@@ -137,11 +137,11 @@ sudo journalctl -u zerror-web -n 100 --no-pager
 **页面能打开但黑屏**：应用首次启动需要 10–20 秒展开；等待后刷新。仍黑屏看
 `/var/lib/zerror-web/logs/app.log` 是否缺少图形库。
 
-**飞牛上无法启动**：确认设备是 x86_64；2.17.0 起运行时为静态 Go 二进制，**不依赖任何
+**飞牛上无法启动**：确认设备是 x86_64；2.18.0 起运行时为静态 Go 二进制，**不依赖任何
 Python 运行时**（旧版声明 `python312` 是 `Failed to fetch` 的原因之一，已移除）。若应用中心
 仍提示 `Failed to fetch`：
 
-1. 确认下载的是 `zerror-fnos-x86-2.17.0.fpk`（不是旧包）；
+1. 确认下载的是 `zerror-fnos-x86-2.18.0.fpk`（不是旧包）；
 2. 应用中心网络异常时，可直接 SSH 安装（绕过应用中心）：
 
 ```bash
@@ -149,7 +149,7 @@ curl -fL https://github.com/jianbaobao/ZError-Web/releases/latest/download/ZErro
 sudo bash /tmp/z.run --port 6080 --password 你的密码
 ```
 
-3. 或在 SSH 中执行 `sudo appcenter-cli install-fpk /path/to/zerror-fnos-x86-2.17.0.fpk`，
+3. 或在 SSH 中执行 `sudo appcenter-cli install-fpk /path/to/zerror-fnos-x86-2.18.0.fpk`，
    把输出和 `/vol1/@appdata/.../trim_app_center/error.log` 发出来排查。
 
 **修改密码**：
@@ -190,7 +190,7 @@ zerror-fnos（Go 单二进制，静态链接）
   - `internal/gateway` HTTP 路由、noVNC 静态、WebSocket ⇄ RFB、上传
   - `internal/auth` PBKDF2 密码与 HMAC Cookie 会话（标准库实现）
   - `internal/logx` 带轮转的日志
-- 2.17.0 起不再需要 Python 与 Shell 胶水脚本，主机上无需安装任何解释器
+- 2.18.0 起不再需要 Python 与 Shell 胶水脚本，主机上无需安装任何解释器
 - 无 Node.js、无数据库、无外部依赖
 - 内置 Mesa 软件渲染、fontconfig、Noto CJK 字体与 XKB 数据，尽量做到开箱即用
 
