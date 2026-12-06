@@ -232,7 +232,7 @@ sudo ./scripts/smoke-test.sh --artifact dist/ZError-Web-linux-x86_64.run
 
 用法与用例分组见 [scripts/README.md](scripts/README.md)。
 
-飞牛设备上请另按 [docs/fnos-verification.md](docs/fnos-verification.md) 验收，
+历史验证结论汇总见 [docs/verification-report.md](docs/verification-report.md)。\n\n飞牛设备上请另按 [docs/fnos-verification.md](docs/fnos-verification.md) 验收，
 脚本验证不到的三件事（应用中心安装、桌面 iframe 承载、系统集成显示）都在那里。
 出问题先跑 `zerror-fnos doctor` 并把输出贴回来。
 
