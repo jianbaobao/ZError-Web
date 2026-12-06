@@ -1,5 +1,5 @@
 ﻿appname=zerror
-version=2.11.1
+version=2.12.0
 display_name=ZError 题库
 desc=支持 OCS 网课助手的 AI 题库软件。原生飞牛应用：在飞牛桌面窗口内直接使用完整的 ZError 界面，可配置 AI 模型、管理本地题库并启动答题服务。
 source=thirdparty
@@ -10,4 +10,4 @@ desktop_uidir=ui
 desktop_applaunchname=zerror.main
 ctl_stop=true
 os_min_version=1.1.3100
-changelog=2.11.1：新增 /api/logs/stream SSE 推送，请求开始时与完成时各推一条事件（界面列表填充仍需后续验证）。
+changelog=2.12.0：修复 OCS 的 CORS 预检——浏览器跨域 POST JSON 前会先发 OPTIONS，此前未响应导致请求到不了服务端（真实 OCS 场景同样受影响）；请求记录列表现已正常显示。

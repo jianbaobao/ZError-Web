@@ -168,6 +168,12 @@ type QueryRequest struct {
 }
 
 func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
+	// Browsers send a CORS preflight for cross-origin JSON posts (the OCS
+	// userscript runs on another origin), so answer it before anything else.
+	if r.Method == http.MethodOptions {
+		writeJSON(w, http.StatusNoContent, nil)
+		return
+	}
 	var req QueryRequest
 	switch r.Method {
 	case http.MethodPost:
@@ -350,6 +356,9 @@ func writeJSON(w http.ResponseWriter, code int, body any) {
 	w.Header().Set("Access-Control-Allow-Headers", "*")
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 	w.WriteHeader(code)
+	if body == nil {
+		return
+	}
 	data, err := json.Marshal(body)
 	if err != nil {
 		_, _ = w.Write([]byte(`{"code":1,"message":"encoding error"}`))
