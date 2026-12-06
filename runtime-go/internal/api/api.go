@@ -20,11 +20,13 @@ import (
 	"zerror-fnos/internal/ocs"
 	"zerror-fnos/internal/proxy"
 	"zerror-fnos/internal/secret"
+	"zerror-fnos/internal/browser"
 	"zerror-fnos/internal/zdb"
 )
 
 // Handler serves the invoke API.
 type Handler struct {
+	browser *browser.Manager
 	store   *zdb.Store
 	files   *files.Store
 	relay   *proxy.Client
@@ -50,6 +52,10 @@ func (h *Handler) SetSecrets(store *secret.Store) { h.secrets = store }
 
 // SetOCS attaches the OCS question service (phase B, B7).
 func (h *Handler) SetOCS(server *ocs.Server) { h.ocs = server }
+
+// SetBrowser attaches the headless browser manager (phase B, B5). Without it the
+// browser_* commands report that the embedded browser is unavailable.
+func (h *Handler) SetBrowser(manager *browser.Manager) { h.browser = manager }
 
 // ServeHTTP routes /api/... requests (the gateway strips the fnOS prefix).
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

@@ -19,6 +19,7 @@ import (
 	"zerror-fnos/internal/files"
 	"zerror-fnos/internal/gateway"
 	"zerror-fnos/internal/logx"
+	"zerror-fnos/internal/browser"
 	"zerror-fnos/internal/ocs"
 	"zerror-fnos/internal/proxy"
 	"zerror-fnos/internal/secret"
@@ -146,6 +147,14 @@ func runService(version string) int {
 		log.Printf("files: %s", fstore.Root)
 	}
 	apiHandler.SetProxy(proxy.New())
+	browserMgr := browser.NewManager(log, cfg.Data)
+	if err := browserMgr.Available(); err != nil {
+		log.Printf("browser: %v（browser_* 命令将不可用）", err)
+	} else {
+		log.Printf("browser: 内嵌浏览器就绪（按需启动 Chrome）")
+	}
+	apiHandler.SetBrowser(browserMgr)
+	defer browserMgr.Shutdown()
 	var sstore *secret.Store
 	if opened, serr := secret.New(filepath.Join(cfg.Data, "secure")); serr != nil {
 		log.Printf("secret: 配置存储不可用（%v）", serr)
@@ -273,6 +282,14 @@ func runServeOnly(args []string) int {
 		log.Printf("files: %s", fstore.Root)
 	}
 	apiHandler.SetProxy(proxy.New())
+	browserMgr := browser.NewManager(log, cfg.Data)
+	if err := browserMgr.Available(); err != nil {
+		log.Printf("browser: %v（browser_* 命令将不可用）", err)
+	} else {
+		log.Printf("browser: 内嵌浏览器就绪（按需启动 Chrome）")
+	}
+	apiHandler.SetBrowser(browserMgr)
+	defer browserMgr.Shutdown()
 	var sstore *secret.Store
 	if opened, serr := secret.New(filepath.Join(cfg.Data, "secure")); serr != nil {
 		log.Printf("secret: 配置存储不可用（%v）", serr)

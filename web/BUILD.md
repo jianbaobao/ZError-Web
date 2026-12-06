@@ -57,3 +57,18 @@ npx vite build --logLevel error
 
 桥会根据 `<base href>` 或当前路径推导 API 地址，因此
 `/`（端口模式）与 `/app/zerror/`（飞牛网关）都能用。
+
+## 内嵌浏览器（B5）
+
+`browser_*` 命令由服务端 headless Chrome + CDP 承接，前端拿到的是截图。
+纯 Web 版没有原生 webview 覆盖层，所以 `index.html` 里额外注入
+`web/zerror-browser-shim.js`（在 `__TAURI_INTERNALS__` 之后调用
+`installBrowserShim(invoke)`）：
+
+- 轮询 `browser_screenshot`，把画面画进 `.browser-host`
+- 点击按图片实际显示尺寸换算回页面坐标，转发 `browser_cdp_click_at`
+- 滚轮转发 `browser_cdp_scroll`
+- 捕获 `browser_open` / `browser_close` 自动挂载/卸载
+
+因此 `browser_engine` 返回 `cef`（前端走 CDP 代码路径），
+`browser_capabilities` 返回 `snapshotViaScript` / `pageScriptActions` / `cdpInput` 为真。

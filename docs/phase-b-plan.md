@@ -276,6 +276,54 @@ patch 数组里的 `parentId`/`forgettingStage`/`sortOrder` 需要自己兼容�
 | 拆分节点 | 新科目含该节点，原科目剩 6 个 |
 | 2.15.0 全新安装 | 复习/合并/拆分/OCS 全通 |
 
+### B5（2.16.0）内嵌浏览器
+
+`browser_*` 共 40 个命令，桌面版靠 Tauri 子 webview 实现。Web 版没有原生
+webview 覆盖层，改用**服务端 headless Chrome + CDP**，界面按截图显示。
+
+**服务端**（`internal/browser`）
+
+- `chrome.go`：探测 Chrome/Chromium（`ZERROR_CHROME` 可覆盖），
+  `--headless=new --remote-debugging-port=0` 启动，从 `DevToolsActivePort`
+  文件读回真实端口。**关键坑**：服务以 zerror 用户运行时 `$HOME` 不可写，
+  Chrome 会静默卡死 —— 现在显式注入 `HOME`/`XDG_CONFIG_HOME`/`XDG_CACHE_HOME`
+  到 `$DATA/` 下，并把 stdout/stderr 落到 `chrome.log`
+- `cdp.go`：手写的 CDP WebSocket 客户端（用的是 gorilla/websocket），按 id 多路复用
+- `manager.go`：页面池。**关键坑**：`Target.attachToTarget{flatten:true}` 之后
+  Page/Runtime 命令必须带 **sessionId**，不能再用 targetId；一开始两者混用，
+  报 `Session with given id not found`
+- `url.go`：只放行 http/https（`about:blank` 例外），挡掉 `file:` / `chrome:` 等
+
+**前端**（`web/zerror-browser-shim.js`）
+
+纯 Web 版没有 webview 覆盖层，所以注入一个 shim：
+
+- 轮询 `browser_screenshot`，把画面画进 `.browser-host`
+- 点击/滚轮按图片实际显示尺寸换算回页面坐标，转发
+  `browser_cdp_click_at` / `browser_cdp_scroll`
+- 捕获 `browser_open` / `browser_close` 自动挂载与卸载
+- `browser_engine` 返回 `cef`，让前端走 CDP 代码路径；
+  `browser_capabilities` 返回 `snapshotViaScript` / `pageScriptActions` / `cdpInput` 为真
+
+实测（curl + 浏览器内）：
+
+| 场景 | 结果 |
+| --- | --- |
+| `browser_open` + `get_state` | 标题 `Example Domain`、URL 正确 |
+| `browser_eval` | 返回 `document.title` |
+| `browser_screenshot` | 104 KB PNG，多语言页面渲染正确 |
+| `browser_cdp_fill` + 校验 | 输入框与 textarea 均写入成功 |
+| `browser_cdp_click_text` | 命中 BUTTON，`onclick` 生效 |
+| `browser_cdp_click` 链接 | 跳转 `next.html`，`go_back` 可回退 |
+| `browser_cdp_snapshot` / `locate` / `find_wait` | 元素坐标与文本正确 |
+| Cookie / 缩放 / 刷新 / 按键 / 滚动 | 均返回成功 |
+| **界面镜像 + 点击转发** | 画面正常渲染，`browser_cdp_click_at(379,192)` 到达后端 |
+| 2.16.0 全新安装 | 浏览器 / 科目 / OCS 全通 |
+
+**限制**：截图镜像约 0.7 秒刷新一次，输入延迟体感明显；
+`browser_network_*` 与 `browser_cdp_stats` 目前返回空集（未装网络抓包）。
+网课自动化这类长流程建议仍在桌面版执行。
+
 ## 待办（后续批次）
 
 | 批次 | 状态 | 说明 |
@@ -283,11 +331,12 @@ patch 数组里的 `parentId`/`forgettingStage`/`sortOrder` 需要自己兼容�
 | B1–B3、B6 模型 | ✅ 2.5–2.8 | 题库/文件/网络/模型 |
 | B7 OCS 题库、B8 AI 兜底 | ✅ 2.9 / 2.10 | |
 | B9 请求记录、B10 图片题 | ✅ 2.11 / 2.12 | |
-| B11 科目/图谱读取 | ✅ 2.13.0 | |
-| B12 图谱编辑、B13 学习活动 | ✅ 2.14.0 | |
-| B14 复习推进、B15 合并拆分 | ✅ 2.15.0 | |
-| B4 浏览器原生 | ⏳ 待做 | clipboard/opener 已降级，余下细节 |
-| B5 内嵌浏览器 | ⏳ 待做 | browser_* → 服务端 headless Chromium（最大风险） |
+| B11–B13 科目/图谱/活动 | ✅ 2.13 / 2.14 | |
+| B14–B15 复习/合并拆分 | ✅ 2.15.0 | |
+| B5 内嵌浏览器 | ✅ 2.16.0 | headless Chrome + CDP + 截图镜像 |
+| B4 浏览器原生细节 | ⏳ 待做 | 剪贴板写入、文件选择等零星项 |
+| B16 浏览器网络面板 | ⏳ 待做 | `browser_network_*` 接 CDP Network 事件 |
+| B17 镜像交互体验 | ⏳ 待做 | 截图改为 CDP screencast 推流，降低延迟 |
 
 ## 与桌面版的差异（有意为之）
 

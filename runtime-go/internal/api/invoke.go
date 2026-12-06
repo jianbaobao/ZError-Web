@@ -10,6 +10,9 @@ import (
 // dispatch routes one command to the matching zdb method. Every handler returns
 // the same shape ZError's Rust command returns.
 func dispatch(h *Handler, db *zdb.DB, cmd string, a map[string]any) (any, error) {
+	if result, handled, err := dispatchBrowser(h.browser, cmd, a); handled {
+		return result, err
+	}
 	switch cmd {
 	// ---- folders ----
 	case "get_folders":
