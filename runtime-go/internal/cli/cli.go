@@ -20,6 +20,7 @@ import (
 	"zerror-fnos/internal/gateway"
 	"zerror-fnos/internal/logx"
 	"zerror-fnos/internal/proxy"
+	"zerror-fnos/internal/secret"
 	"zerror-fnos/internal/supervisor"
 	"zerror-fnos/internal/zdb"
 )
@@ -144,6 +145,12 @@ func runService(version string) int {
 		log.Printf("files: %s", fstore.Root)
 	}
 	apiHandler.SetProxy(proxy.New())
+	if sstore, serr := secret.New(filepath.Join(cfg.Data, "secure")); serr != nil {
+		log.Printf("secret: 配置存储不可用（%v）", serr)
+	} else {
+		apiHandler.SetSecrets(sstore)
+		log.Printf("secret: %s", filepath.Join(cfg.Data, "secure"))
+	}
 	handler.SetAPI(apiHandler)
 	defer zstore.Close()
 	log.Printf("api: 已挂载 /api（数据库 %s，首次访问时自动打开）", zstore.Path())
@@ -250,6 +257,12 @@ func runServeOnly(args []string) int {
 		log.Printf("files: %s", fstore.Root)
 	}
 	apiHandler.SetProxy(proxy.New())
+	if sstore, serr := secret.New(filepath.Join(cfg.Data, "secure")); serr != nil {
+		log.Printf("secret: 配置存储不可用（%v）", serr)
+	} else {
+		apiHandler.SetSecrets(sstore)
+		log.Printf("secret: %s", filepath.Join(cfg.Data, "secure"))
+	}
 	handler.SetAPI(apiHandler)
 	defer zstore.Close()
 	log.Printf("api: %s", zstore.Path())

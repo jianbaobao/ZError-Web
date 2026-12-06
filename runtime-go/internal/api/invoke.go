@@ -1,4 +1,4 @@
-package api
+﻿package api
 
 import (
 	"encoding/json"
@@ -9,7 +9,7 @@ import (
 
 // dispatch routes one command to the matching zdb method. Every handler returns
 // the same shape ZError's Rust command returns.
-func dispatch(db *zdb.DB, cmd string, a map[string]any) (any, error) {
+func dispatch(h *Handler, db *zdb.DB, cmd string, a map[string]any) (any, error) {
 	switch cmd {
 	// ---- folders ----
 	case "get_folders":
@@ -104,16 +104,26 @@ func dispatch(db *zdb.DB, cmd string, a map[string]any) (any, error) {
 		return "", nil
 	case "cli_connect", "cli_disconnect":
 		return nil, nil
-	case "read_config", "read_model_config", "read_auth":
-		return "", nil
-	case "write_config", "write_model_config", "write_auth":
-		return nil, nil
+	case "read_config":
+		return h.readDocumentText("app_settings")
+	case "read_model_config":
+		return h.readDocumentText("model_settings")
+	case "read_auth":
+		return h.readDocumentText("auth")
+	case "write_config":
+		return nil, h.writeDocumentText("app_settings", str(a, "content"))
+	case "write_model_config":
+		return nil, h.writeDocumentText("model_settings", str(a, "content"))
+	case "write_auth":
+		return nil, h.writeDocumentText("auth", str(a, "content"))
 	case "secure_document_read":
-		return map[string]any{}, nil
+		return h.readDocument(str(a, "name"))
 	case "secure_document_write":
-		return a["value"], nil
+		return h.writeDocument(str(a, "name"), a["value"])
 	case "secure_redact":
 		return a["value"], nil
+	case "secure_api_key_length":
+		return h.apiKeyLength(str(a, "reference")), nil
 	case "secure_cleanup_legacy":
 		return nil, nil
 	case "list_study_subjects", "get_study_subjects":

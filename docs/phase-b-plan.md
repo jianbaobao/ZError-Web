@@ -76,6 +76,28 @@
 经代理返回 200/227 字节；`https://api.deepseek.com/chat/completions`
 返回 401 JSON（证明请求确实到达服务商），GitHub API 正常返回 JSON。
 
+### B6（2.8.0）
+
+模型配置在 Web 模式下可以保存了，但**没有去碰桌面端的 vault**。
+
+原因：`secure/vault.enc` 的主密钥在系统密钥环里，两个进程同时写同一份密文，
+一旦格式细节对不上就会毁掉用户已有配置。所以 Web 运行时用**自己的加密存储**：
+
+```
+$DATA/secure/store.key      32 字节随机密钥，0600
+$DATA/secure/documents.enc  AES-256-GCM(JSON)，原子替换写入
+```
+
+- 文档结构沿用 ZError 的语义：API Key 存进 `secrets`，文档里只留
+  `{{secret:model/<id>/apiKey}}` 令牌
+- `secure_document_read/write`、`read_model_config`、`read_auth` 等命令全部接通
+- `secure_api_key_length` 让界面能显示「已保存（N 位）」而不暴露明文
+- **代理在转发前把令牌替换成真实密钥**，所以页面自始至终拿不到 API Key
+
+实测：写入含 `sk-test-...` 的模型配置后，读回的是令牌；
+`documents.enc` 里搜不到明文；带令牌的请求经 `/api/proxy` 出去后，
+上游收到的是真实密钥（用 httpbin 回显头验证）。
+
 ## 待办（后续批次）
 
 | 批次 | 状态 | 说明 |
@@ -85,8 +107,14 @@
 | B3 网络代理 | ✅ 2.7.0 | `/api/proxy`，规避 CORS |
 | B4 浏览器原生 | ⏳ 待做 | clipboard/opener 已降级，余下细节 |
 | B5 内嵌浏览器 | ⏳ 待做 | browser_* → 服务端 headless Chromium（最大风险） |
-| B6 模型配置 | 🔍 已勘察 | 见下节，方案已明确 |
+| B6 模型配置 | ✅ 2.8.0 | Web 独立加密存储 + 令牌化密钥 |
 | B7 OCS 服务 | ⏳ 待做 | Rust warp 服务需要独立设计 |
+
+## 与桌面版的差异（有意为之）
+
+Web 运行时的配置存在 `$DATA/secure/documents.enc`，桌面版存在 `~/.local/share/zerror/secure/vault.enc`，
+**两边不互通**。这是安全边界上的取舍：宁可让用户分别在两处配置，也不要冒写坏 vault 的风险。
+如果以后要打通，正确做法是在桌面端提供「导出配置」再由 Web 端导入，而不是让两个进程抢同一份密文。
 
 ## B6 勘察结论（下一轮可直接实施）
 

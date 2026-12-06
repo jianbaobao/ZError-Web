@@ -18,15 +18,17 @@ import (
 	"zerror-fnos/internal/files"
 	"zerror-fnos/internal/logx"
 	"zerror-fnos/internal/proxy"
+	"zerror-fnos/internal/secret"
 	"zerror-fnos/internal/zdb"
 )
 
 // Handler serves the invoke API.
 type Handler struct {
-	store *zdb.Store
-	files *files.Store
-	relay *proxy.Client
-	log   *logx.Logger
+	store   *zdb.Store
+	files   *files.Store
+	relay   *proxy.Client
+	secrets *secret.Store
+	log     *logx.Logger
 }
 
 // New builds the API handler.
@@ -40,6 +42,9 @@ func (h *Handler) SetFiles(store *files.Store) { h.files = store }
 
 // SetProxy attaches the outbound HTTP relay (phase B, B3).
 func (h *Handler) SetProxy(relay *proxy.Client) { h.relay = relay }
+
+// SetSecrets attaches the encrypted document store (phase B, B6).
+func (h *Handler) SetSecrets(store *secret.Store) { h.secrets = store }
 
 // ServeHTTP routes /api/... requests (the gateway strips the fnOS prefix).
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -96,7 +101,7 @@ func (h *Handler) handleInvoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := dispatch(db, req.Cmd, args)
+	result, err := dispatch(h, db, req.Cmd, args)
 	if err != nil {
 		code := http.StatusInternalServerError
 		if errors.Is(err, zdb.ErrInvalid) {

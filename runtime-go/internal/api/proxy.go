@@ -26,6 +26,13 @@ func (h *Handler) handleProxy(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求体不是合法 JSON"})
 		return
 	}
+	if h.secrets != nil {
+		for key, value := range req.Headers {
+			if resolved, isToken := h.secrets.Resolve(value); isToken {
+				req.Headers[key] = resolved
+			}
+		}
+	}
 	resp, err := h.relay.Do(r.Context(), req)
 	if err != nil {
 		code := http.StatusBadGateway
