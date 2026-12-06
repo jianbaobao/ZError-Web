@@ -1,9 +1,41 @@
 # 飞牛 fnOS 真机验证清单
 
 > 本文用于在**真实飞牛设备**上验收 ZError 的 fnOS 安装包。
-> 代码侧所有验证都是在 Linux 上用 Unix socket 模拟网关完成的，
-> **真机上的应用中心安装、桌面窗口、统一网关前缀转发这三件事无法在开发机上验证**，
-> 请按下面顺序过一遍，任何一步不符合预期就把对应命令的输出发回来。
+>
+> ## 已经验证过的部分（不需要你再验）
+>
+> 在 Linux 上按 fpk 的真实布局（`TRIM_APPDEST` / `TRIM_PKGVAR` / `app.sock`）
+> 跑过完整的应用生命周期，结论如下：
+>
+> | 项目 | 结果 |
+> | --- | --- |
+> | fpk 包结构 | `manifest` / `cmd/*` / `config/privilege` / `app.tgz` / `ui/` 齐全 |
+> | `cmd/install_init` | 通过（含 x86_64 架构守卫） |
+> | `cmd/install_callback` | 通过，AppImage 首次展开成功 |
+> | `cmd/main start` | 通过，`app.sock` 创建、进程存活 |
+> | 统一网关：带 `X-Trim-Userid` | `/app/zerror/` → 303 跳 `vnc_lite.html`（不再要登录） |
+> | 统一网关：无 `X-Trim-Userid` | 403（被网关守卫挡住） |
+> | `/app/zerror/vnc_lite.html` | 200 |
+> | `/app/zerror/api/*` | 无头 401，有头 200 |
+> | `/app/zerror/websockify` | WebSocket 握手 101 |
+> | 路径穿越 `../../etc/passwd` | 404 |
+> | `cmd/main stop` / `status` | 通过（停止后 socket 删除、status 返回 3） |
+> | `cmd/main start`（重启） | 通过 |
+> | `cmd/upgrade_init` + `upgrade_callback` | 通过，**数据完整保留** |
+> | `cmd/config_callback` | 通过，重启后网关正常 |
+> | `cmd/uninstall_init` | 通过，进程清零、socket 删除 |
+> | `cmd/uninstall_callback` keep / delete | 均通过 |
+> | 默认 VNC 模式界面 | noVNC 中完整渲染真实 ZError 桌面 UI（1440×900） |
+> | Linux 一键包完整生命周期 | 安装 → 写入数据 → 升级保数据 → 卸载清干净 → `--purge` 全删 |
+>
+> ## 只有真机能验的部分
+>
+> 1. **应用中心安装**：fpk 的签名/校验、`os_min_version` 判定、磁盘配额检查
+> 2. **桌面窗口**：飞牛桌面用 iframe 承载时，`X-Trim-*` 头是否由网关真实注入、
+>    窗口尺寸与缩放、点击是否穿透
+> 3. **系统集成**：应用中心里的图标、描述、更新提示、卸载向导是否正常显示
+>
+> 下面 10 步主要针对这三件事。任何一步不符合预期就把对应命令的输出发回来。
 
 ## 0. 前置信息（请先记录）
 
@@ -36,28 +68,29 @@ sudo journalctl -u trim_app_center -n 100 --no-pager
 ## 2. 进程与端口
 
 ```bash
-sudo systemctl status zerror --no-pager
+sudo systemctl status zerror --no-pager 2>/dev/null || true
 ps aux | grep -E 'zerror|Xvfb|x11vnc' | grep -v grep
-sudo ls -l /var/apps/zerror/app.sock
-sudo ls -l /var/apps/zerror/server/bin/zerror-fnos
+sudo ls -l /var/apps/zerror/target/app.sock
+sudo ls -l /var/apps/zerror/target/server/bin/zerror-fnos
 ```
 
-**预期**：只有一个 `zerror-fnos` 进程；`app.sock` 存在且属主为应用用户；
+**预期**：一个 `zerror-fnos` + 一个 `Xvfb` + 一个 `x11vnc`；
+`app.sock` 存在且属主为 `zerror`；
 **不应**出现 `python3` 或 `supervisor` 之类的进程（架构已改为单二进制）。
 
 日志：
 
 ```bash
-sudo tail -50 /var/apps/zerror/var/web/logs/runtime.log
+sudo tail -50 /var/apps/zerror/var/web/logs/service.log
 ```
 
-**预期**能看到类似：
+**预期**能看到：
 
 ```
-browser: 内嵌浏览器就绪（按需启动 Chrome）
-api: 已挂载 /api
-gateway: /app/zerror → app.sock
+[zerror] 启动 ZError（数据目录 /var/apps/zerror/var/web）
+[zerror] 已启动（网关 socket /var/apps/zerror/target/app.sock）
 ```
+
 
 ## 3. 桌面窗口（iframe + 统一网关）
 
