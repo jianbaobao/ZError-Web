@@ -43,9 +43,10 @@ type Server struct {
 	log    *logx.Logger
 	answer QuestionAnswerer // optional AI fallback; nil disables it
 
-	mu   sync.Mutex
-	srv  *http.Server
-	port int
+	mu     sync.Mutex
+	srv    *http.Server
+	port   int
+	broker *broker
 }
 
 // QuestionAnswerer answers a question with the configured model and optionally
@@ -56,7 +57,7 @@ type QuestionAnswerer interface {
 
 // New builds the OCS server bound to the question-bank store.
 func New(store *zdb.Store, log *logx.Logger) *Server {
-	return &Server{store: store, log: log}
+	return &Server{store: store, log: log, broker: newBroker()}
 }
 
 // SetAnswerer enables the model fallback for questions missing from the bank.
@@ -130,6 +131,7 @@ func (s *Server) statusLocked() Status {
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/query", s.handleQuery)
+	mux.HandleFunc("/api/logs/stream", s.handleLogSSE)
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
@@ -189,9 +191,23 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 	requestID := newRequestID()
 	ip, userAgent := clientInfo(r)
 	rawBody, _ := json.Marshal(req)
+	s.broker.publish(map[string]any{
+		"id":             requestID,
+		"timestamp":      started.UTC().Format(time.RFC3339),
+		"method":         r.Method,
+		"path":           "/query",
+		"status":         nil,
+		"response_time":  nil,
+		"request_body":   string(rawBody),
+		"response_body":  nil,
+		"headers":        nil,
+		"ip":             ip,
+		"user_agent":     userAgent,
+		"stage":          "started",
+	})
 	logQuery := func(status int, response any) {
+		body, _ := json.Marshal(response)
 		if db, dbErr := s.store.Get(); dbErr == nil {
-			body, _ := json.Marshal(response)
 			_ = db.InsertRequestLog(zdb.LogEntry{
 				ID:           requestID,
 				Method:       r.Method,
@@ -206,6 +222,20 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 			})
 			_ = db.IncrementDailyRequestCount()
 		}
+		s.broker.publish(map[string]any{
+			"id":            requestID,
+			"timestamp":     started.UTC().Format(time.RFC3339),
+			"method":        r.Method,
+			"path":          "/query",
+			"status":        status,
+			"response_time": time.Since(started).Milliseconds(),
+			"request_body":  string(rawBody),
+			"response_body": string(body),
+			"headers":       nil,
+			"ip":            ip,
+			"user_agent":    userAgent,
+			"stage":         "completed",
+		})
 	}
 
 	if strings.TrimSpace(req.Title) == "" {

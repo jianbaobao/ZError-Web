@@ -139,7 +139,7 @@ OCS 未命中题库时，现在会调用已配置的模型作答，并把答案�
 | 未配置模型 | `code 1`，`尚未配置可用的答题模型` |
 | 模型地址不通 | `code 1`，连接被拒绝的具体错误 |
 
-### B9 + B10（2.11.0）
+### B9 + B10（2.11.0 / 2.11.1）
 
 **B9 请求记录**：`/query` 每次调用都写入 `RequestLogs` 并累加 `DailyRequestCounts`。
 
@@ -149,8 +149,18 @@ OCS 未命中题库时，现在会调用已配置的模型作答，并把答案�
 - 新增命令：`get_request_logs`、`clear_request_logs`、`get_daily_request_counts`
 - 自举 schema 里补上这两张表，纯 Web 部署也有
 
-实测：三次命中 + 一次未命中后，`get_request_logs` 返回 4 条（含 IP、UA、请求体、
-响应体、耗时），`get_daily_request_counts` 返回当天计数 4，`clear_request_logs` 后清空。
+**B9 补充：SSE 推送**（2.11.1）
+
+前端不轮询，只靠 `EventSource` 收日志，所以补了 `GET /api/logs/stream`：
+
+- 每次 `/query` 先推 `stage="started"`，处理完再推 `stage="completed"`
+- 15 秒心跳注释防止中间设备断连，慢客户端直接丢弃不阻塞查询
+- `Access-Control-Allow-Origin: *`，页面在另一个端口也能连
+
+⚠️ **已知未完成**：SSE 端点本身用 `curl` 验证正常（两条事件都收到），但**界面「请求记录」
+列表仍显示 0 条**。前端的 `EventSource` 确实连上了（`RES 200`），但事件没有渲染成列表行，
+原因还没定位——可能在 `insertSseRequestLog` 的前置判断或响应式更新上。
+`get_request_logs` 接口返回的数据是正确的，属于前端渲染层问题。
 
 **B10 图片题**：OCS 的 `images` 字段现在会传给视觉模型。
 
