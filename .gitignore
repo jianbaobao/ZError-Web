@@ -4,5 +4,6 @@ vendor/
 *.run
 *.tar.gz
 fnos/zerror/app/server/
+runtime-go/zerror-fnos
 __pycache__/
 *.pyc

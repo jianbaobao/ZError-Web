@@ -4,16 +4,16 @@ CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=common.sh
 . "$CMD_DIR/common.sh"
 
+ensure_dirs
+
 if ! prepare_runtime; then
   exit 1
 fi
 
-PY="$(python_bin)"
-PASSWORD="${wizard_zerror_password:-zerror}"
-"$PY" "$APP_ROOT/server.py" --data "$DATA_DIR" --set-password "$PASSWORD" >/dev/null 2>&1 || {
-  echo "无法写入访问密码配置。" >"${TRIM_TEMP_LOGFILE:-/dev/null}"
-  exit 1
-}
+# Gateway mode relies on the NAS login, so no separate web password is needed.
+# Still generate one so SSH/tunnel access keeps working.
+export_env
+"$BIN" passwd zerror >/dev/null 2>&1 || true
 
-echo "ZError 已安装。请在飞牛桌面点击「ZError 题库」图标打开。"
+log "ZError 已安装，请在飞牛桌面点击「ZError 题库」图标打开。"
 exit 0

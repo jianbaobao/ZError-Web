@@ -1,8 +1,13 @@
 #!/bin/bash
 set -u
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=common.sh
+. "$CMD_DIR/common.sh"
+
 if [ "$(uname -m)" != "x86_64" ]; then
   echo "当前设备架构 $(uname -m) 不受支持，请使用 x86_64 设备。" >"${TRIM_TEMP_LOGFILE:-/dev/null}"
   exit 1
 fi
-mkdir -p "${TRIM_PKGVAR:-/var/apps/zerror/var}/web" 2>/dev/null || true
+
+ensure_dirs
 exit 0

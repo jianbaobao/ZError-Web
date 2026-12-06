@@ -23,8 +23,12 @@ if command -v systemctl >/dev/null 2>&1; then
   rm -f "/etc/systemd/system/${SERVICE_NAME}.service"
   systemctl daemon-reload >/dev/null 2>&1 || true
 fi
-if [ -x "$PREFIX/zerror-web" ]; then
-  ZERROR_WEB_DATA="$DATA_DIR" "$PREFIX/zerror-web" stop >/dev/null 2>&1 || true
+if [ -x "$PREFIX/bin/zerror-fnos" ]; then
+  ZERROR_ROOT="$PREFIX" ZERROR_WEB_DATA="$DATA_DIR" "$PREFIX/bin/zerror-fnos" --help >/dev/null 2>&1 || true
+fi
+if [ -f "$DATA_DIR/zerror-fnos.pid" ]; then
+  PID="$(head -n1 "$DATA_DIR/zerror-fnos.pid" 2>/dev/null | tr -d '[:space:]')"
+  [ -n "$PID" ] && kill -TERM "$PID" 2>/dev/null || true
 fi
 rm -f /usr/local/bin/zerror-web
 rm -rf "$PREFIX"

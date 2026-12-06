@@ -1,2 +1,10 @@
 #!/bin/bash
-exit 0
+set -u
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=common.sh
+. "$CMD_DIR/common.sh"
+
+# Configuration is applied by restarting the service with the new environment.
+stop_service
+start_service
+exit $?

@@ -1,5 +1,9 @@
 #!/bin/bash
 set -u
-APP_ROOT="${TRIM_APPDEST:-/var/apps/zerror/target}/server"
-"$APP_ROOT/zerror-web" stop >/dev/null 2>&1 || true
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=common.sh
+. "$CMD_DIR/common.sh"
+
+stop_service
+rm -f "$GATEWAY_SOCKET" 2>/dev/null || true
 exit 0

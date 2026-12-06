@@ -1,33 +1,36 @@
 #!/bin/bash
+# ZError fnOS lifecycle entry point. All real work lives in the Go binary
+# (target/server/bin/zerror-fnos); this wrapper only maps fnOS start/stop/status
+# onto the binary CLI.
 set -u
-APP_ROOT="${TRIM_APPDEST:-/var/apps/zerror/target}/server"
-DATA_DIR="${TRIM_PKGVAR:-/var/apps/zerror/var}/web"
-PORT="${TRIM_SERVICE_PORT:-6080}"
 
-export PATH="/var/apps/python312/target/bin:${PATH}"
-export ZERROR_WEB_DATA="$DATA_DIR"
-export ZERROR_WEB_PORT="$PORT"
-export ZERROR_WEB_BIND="127.0.0.1"
-export ZERROR_WEB_SOCKET="${TRIM_APPDEST:-/var/apps/zerror/target}/app.sock"
-export ZERROR_WEB_PREFIX="/app/zerror"
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=common.sh
+. "$CMD_DIR/common.sh"
 
-if [ ! -x "$APP_ROOT/zerror-web" ]; then
+if [ ! -x "$APP_ROOT/bin/zerror-fnos" ]; then
   echo "ZError 运行文件缺失，请重新安装应用。" >"${TRIM_TEMP_LOGFILE:-/dev/null}"
   exit 1
 fi
 
+ensure_dirs
+
 case "${1:-}" in
   start)
-    "$APP_ROOT/zerror-web" start
-    exit $?
+    if is_running; then
+      exit 0
+    fi
+    prepare_runtime || exit 1
+    start_service
     ;;
   stop)
-    "$APP_ROOT/zerror-web" stop
-    exit $?
+    stop_service
     ;;
   status)
-    "$APP_ROOT/zerror-web" status
-    exit $?
+    if is_running; then
+      exit 0
+    fi
+    exit 3
     ;;
   *)
     exit 1

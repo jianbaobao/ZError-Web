@@ -1,7 +1,7 @@
 appname=zerror
-version=2.3.3
+version=2.4.0
 display_name=ZError 题库
-desc=支持 OCS 网课助手的 AI 题库软件。通过浏览器访问完整的 ZError 桌面界面，可配置 AI 模型、管理本地题库并启动答题服务。
+desc=支持 OCS 网课助手的 AI 题库软件。原生飞牛应用：在飞牛桌面窗口内直接使用完整的 ZError 界面，可配置 AI 模型、管理本地题库并启动答题服务。
 source=thirdparty
 platform=x86
 maintainer=ZError Web Packaging
@@ -10,4 +10,4 @@ desktop_uidir=ui
 desktop_applaunchname=zerror.main
 ctl_stop=true
 os_min_version=1.1.3100
-changelog=首个飞牛版本：内置 ZError 2.3.1，浏览器访问，支持模型配置、题库管理与 OCS 答题服务。
+changelog=2.4.0：适配层用 Go 单二进制重写，去掉 Python/Shell 胶水；内置进程守护、窗口自适应、统一网关、WebSocket 代理与文件上传。

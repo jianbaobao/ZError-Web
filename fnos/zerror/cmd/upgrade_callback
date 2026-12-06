@@ -4,12 +4,8 @@ CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=common.sh
 . "$CMD_DIR/common.sh"
 
-if ! prepare_runtime; then
-  exit 1
-fi
-
-if [ -n "${wizard_zerror_password:-}" ]; then
-  PY="$(python_bin)"
-  "$PY" "$APP_ROOT/server.py" --data "$DATA_DIR" --set-password "$wizard_zerror_password" >/dev/null 2>&1 || true
-fi
+ensure_dirs
+# Data lives in TRIM_PKGVAR and is preserved; only the runtime needs refreshing.
+prepare_runtime || exit 1
+log "ZError 已升级到 ${TRIM_APPVER}。"
 exit 0
