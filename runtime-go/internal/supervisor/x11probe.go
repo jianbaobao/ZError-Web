@@ -36,5 +36,9 @@ func x11ProbeTCP(display int) bool {
 }
 
 func x11ProbeUnix(display int) bool {
-	return x11Probe("unix", "/tmp/.X11-unix/X"+strconv.Itoa(display))
+	return x11ProbeUnixPath("/tmp/.X11-unix/X" + strconv.Itoa(display))
+}
+
+func x11ProbeUnixPath(path string) bool {
+	return x11Probe("unix", path)
 }

@@ -171,6 +171,44 @@ sudo ls -l /var/apps/zerror 2>&1       # 应提示不存在
 sudo ls -l /tmp/.zx 2>&1               # 应提示不存在
 ```
 
+### 10.1 重启后能否自动恢复（重要）
+
+`kill -9` / 升级 / `systemctl restart` 之后，Xvfb 会在 `/tmp` 留下
+`.X<n>-lock`。**旧版本会因此启动失败**，日志是：
+
+```
+ERROR: cannot boot runtime: Xvfb did not become ready
+```
+
+2.18.2 起会检查锁文件里的 PID 是否还活着，僵尸或已退出的直接清理。
+验证方法：
+
+```bash
+sudo systemctl stop zerror && sleep 2
+sudo pkill -9 -x Xvfb || true          # 故意制造陈旧锁
+sudo systemctl start zerror
+sleep 15
+sudo grep -E 'Xvfb|display' /var/apps/zerror/var/web/logs/runtime.log | tail -3
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:<端口>/healthz   # 期望 200
+```
+
+### 10.2 Linux 一键包的卸载
+
+```bash
+# 保留数据
+sudo /opt/zerror-web/uninstall.sh
+
+# 连数据一起删除
+sudo /opt/zerror-web/uninstall.sh --purge
+
+# 自定义安装位置（记录了 install.conf，也可以不写参数）
+sudo /opt/zerror-web/uninstall.sh --prefix /opt/zerror-web --data /var/lib/zerror-web
+```
+
+安装时会把实际路径写进 `$PREFIX/install.conf` 并软链到
+`/etc/zerror-web.conf`，卸载脚本据此定位。若 `userdel` 因用户仍有进程而失败，
+手动 `sudo userdel zerror` 即可。
+
 ## 反馈模板
 
 ```

@@ -90,10 +90,23 @@ if [ -f "$SCRIPT_DIR/uninstall.sh" ]; then
   chmod +x "$PREFIX/uninstall.sh"
 fi
 chmod +x "$PREFIX/bin/"*
+# 记录实际安装位置，卸载脚本据此定位程序与数据目录。
+{
+  printf 'PREFIX=%s\n' "$PREFIX"
+  printf 'DATA_DIR=%s\n' "$DATA_DIR"
+} >"$PREFIX/install.conf"
+ln -sfn "$PREFIX/install.conf" /etc/zerror-web.conf
 
 mkdir -p "$DATA_DIR" "$DATA_DIR/home" "$DATA_DIR/logs" "$DATA_DIR/tmp" \
          "$DATA_DIR/secure" "$DATA_DIR/uploads"
-chown -R "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR"
+# $DATA_DIR/run holds XDG runtime state (dbus, keyring, document portal). Some
+# entries are FUSE mount points that cannot be stat'd while the previous session
+# is still shutting down, and `chown -R` aborts on them — which used to break
+# upgrades. Chown the mutable dirs individually and tolerate the runtime one.
+chown "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR"
+for _dir in home logs tmp secure uploads; do
+  chown -R "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR/$_dir" 2>/dev/null || true
+done
 chmod 700 "$DATA_DIR"
 chmod 755 "$DATA_DIR/uploads"
 # Remove a stale keymap symlink left by an older layout.
@@ -107,7 +120,7 @@ if [ ! -x "$DATA_DIR/app/AppRun" ] || [ "$(cat "$DATA_DIR/app/.version" 2>/dev/n
     rm -rf "$DATA_DIR/app"
     mv "$DATA_DIR/squashfs-root" "$DATA_DIR/app"
     printf '%s\n' "$APP_VERSION" >"$DATA_DIR/app/.version"
-    chown -R "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR/app"
+    chown -R "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR/app" 2>/dev/null || true
   else
     warn "展开失败，首次启动时会自动重试。"
     rm -rf "$DATA_DIR/squashfs-root"

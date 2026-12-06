@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"runtime"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -572,10 +573,27 @@ func command(ctx context.Context, name string, args ...string) *exec.Cmd {
 	return cmd
 }
 
+// pickDisplay returns a free X display number.
+//
+// Xvfb refuses to start when /tmp/.X<n>-lock exists, even if the process that
+// created it is long gone. A `kill -9` (systemd restart, upgrade, pkill) always
+// leaves that lock behind, so without cleanup the service fails to come back
+// after a hard stop — the display range eventually runs out and the runtime
+// reports "Xvfb did not become ready".
 func pickDisplay() (int, error) {
-	for n := 99; n <= 130; n++ {
-		if fileExists(fmt.Sprintf("/tmp/.X11-unix/X%d", n)) || fileExists(fmt.Sprintf("/tmp/.X%d-lock", n)) {
-			continue
+	for n := 99; n <= 160; n++ {
+		lockPath := fmt.Sprintf("/tmp/.X%d-lock", n)
+		socketPath := fmt.Sprintf("/tmp/.X11-unix/X%d", n)
+		if fileExists(lockPath) || fileExists(socketPath) {
+			if !displayStale(lockPath, socketPath) {
+				continue
+			}
+			// Stale artifacts from a killed server: remove so Xvfb can bind.
+			_ = os.Remove(lockPath)
+			_ = os.Remove(socketPath)
+			if fileExists(lockPath) || fileExists(socketPath) {
+				continue
+			}
 		}
 		// Skip numbers whose loopback TCP port is taken: the TCP fallback would
 		// collide, and a busy port usually means another X server is around.
@@ -585,6 +603,49 @@ func pickDisplay() (int, error) {
 		return n, nil
 	}
 	return 0, errors.New("no free X display")
+}
+
+// displayStale reports whether a display's lock/socket belong to a dead server.
+// The lock file holds the owning PID as its first line.
+func displayStale(lockPath, socketPath string) bool {
+	if raw, err := os.ReadFile(lockPath); err == nil {
+		text := strings.TrimSpace(string(raw))
+		if pid, convErr := strconv.Atoi(text); convErr == nil && pid > 0 {
+			return !processAlive(pid)
+		}
+		// Unparseable lock content: assume stale.
+		return true
+	}
+	if fileExists(socketPath) {
+		// Socket without a lock file: probe it; if nothing answers, it is stale.
+		return !x11ProbeUnixPath(socketPath)
+	}
+	return true
+}
+
+// processAlive reports whether a PID is running and not a zombie.
+func processAlive(pid int) bool {
+	proc, err := os.FindProcess(pid)
+	if err != nil {
+		return false
+	}
+	if runtime.GOOS != "linux" {
+		return true
+	}
+	// signal 0 probes existence; a zombie still answers, so also check state.
+	if err := proc.Signal(syscall.Signal(0)); err != nil {
+		return false
+	}
+	statPath := fmt.Sprintf("/proc/%d/stat", pid)
+	raw, err := os.ReadFile(statPath)
+	if err != nil {
+		return true
+	}
+	fields := strings.Fields(string(raw))
+	if len(fields) >= 3 && fields[2] == "Z" {
+		return false
+	}
+	return true
 }
 
 func pickPort(from, to int) (int, error) {
