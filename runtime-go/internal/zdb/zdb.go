@@ -125,11 +125,15 @@ type Page struct {
 	PageSize int         `json:"pageSize"`
 }
 
-// Open locates and opens the database read-write.
+// Open locates and opens the database read-write, creating ZError's schema
+// when the desktop app has never run (pure-web deployments).
 func Open(home string) (*DB, error) {
 	path := filepath.Join(home, ".local", "share", "zerror", "airesponses.db")
-	if _, err := os.Stat(path); err != nil {
-		return nil, fmt.Errorf("ZError 数据库不存在: %s", path)
+	_, statErr := os.Stat(path)
+	if statErr != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+			return nil, fmt.Errorf("无法创建数据目录: %w", err)
+		}
 	}
 	dsn := "file:" + path + "?mode=rwc&_pragma=busy_timeout(5000)"
 	conn, err := sql.Open("sqlite", dsn)
@@ -142,7 +146,14 @@ func Open(home string) (*DB, error) {
 		conn.Close()
 		return nil, err
 	}
-	return &DB{sql: conn, path: path}, nil
+	db := &DB{sql: conn, path: path}
+	if !db.schemaReady() {
+		if err := db.bootstrap(); err != nil {
+			conn.Close()
+			return nil, fmt.Errorf("初始化数据库结构失败: %w", err)
+		}
+	}
+	return db, nil
 }
 
 // Close releases the connection pool.

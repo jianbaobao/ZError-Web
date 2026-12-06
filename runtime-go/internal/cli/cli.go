@@ -29,7 +29,14 @@ func Run(version string, args []string) int {
 	}
 	switch args[0] {
 	case "run", "start":
+		// Web 模式：只跑 HTTP 层（内置 Web 前端 + /api），不启动
+		// Xvfb/ZError/x11vnc。由 ZERROR_WEB_APP 或 --web 触发。
+		if hasWebFlag(args[1:]) || os.Getenv("ZERROR_WEB_APP") != "" {
+			return runServeOnly(nil)
+		}
 		return runService(version)
+	case "web":
+		return runServeOnly(args[1:])
 	case "serve": // internal: HTTP only, used by tests
 		return runServeOnly(args[1:])
 	case "passwd", "password":
@@ -49,11 +56,22 @@ func Run(version string, args []string) int {
 	}
 }
 
+// hasWebFlag reports whether the caller asked for the pure-web runtime.
+func hasWebFlag(args []string) bool {
+	for _, a := range args {
+		if a == "--web" || a == "-web" {
+			return true
+		}
+	}
+	return false
+}
+
 func printHelp(version string) {
 	fmt.Printf(`zerror-fnos %s — ZError 原生运行时（飞牛 fnOS / Linux）
 
 用法:
-  zerror-fnos run            启动完整服务（默认）
+  zerror-fnos run            启动完整服务（默认，桌面串流模式）
+  zerror-fnos run --web      纯 Web 模式（内置前端，不需要虚拟屏幕）
   zerror-fnos serve          只启动 HTTP 网关（调试用）
   zerror-fnos passwd [密码]  设置网页访问密码
   zerror-fnos url            显示访问地址
@@ -66,6 +84,7 @@ func printHelp(version string) {
   ZERROR_WEB_SOCKET  fnOS 网关 Socket (设置后进入网关模式)
   ZERROR_WEB_PREFIX  网关前缀        (默认 /app/zerror)
   ZERROR_SCREEN      虚拟屏幕        (默认 1440x900)
+  ZERROR_WEB_APP     内置 Web 前端目录（设置后进入纯 Web 模式）
 `, version)
 }
 
@@ -178,6 +197,8 @@ func runService(version string) int {
 
 // runServeOnly starts the HTTP layer without Xvfb/ZError; useful for tests and
 // for serving against an external VNC server.
+// runServeOnly runs the HTTP layer without the Xvfb/ZError/x11vnc supervisor.
+// It serves the built web app plus /api, and is also used as a debugging mode.
 func runServeOnly(args []string) int {
 	cfg, _, err := config.Load()
 	if err != nil {
@@ -188,9 +209,18 @@ func runServeOnly(args []string) int {
 	if vnc == "" {
 		vnc = "127.0.0.1:5900"
 	}
+	port := 0
+	bind := cfg.Bind
 	for i := 0; i+1 < len(args); i++ {
-		if args[i] == "--vnc" {
+		switch args[i] {
+		case "--vnc":
 			vnc = args[i+1]
+		case "--port":
+			if n, convErr := strconv.Atoi(args[i+1]); convErr == nil {
+				port = n
+			}
+		case "--bind":
+			bind = args[i+1]
 		}
 	}
 	log := logx.New(filepath.Join(cfg.Logs(), "serve.log"))
@@ -201,15 +231,39 @@ func runServeOnly(args []string) int {
 		return 1
 	}
 	handler := gateway.New(cfg, store, log, vnc)
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 20 * time.Second}
-
-	ln, err := gateway.ListenUnix(cfg.Socket)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "socket: %v\n", err)
-		return 1
+	zstore := zdb.NewStore(cfg.Home())
+	handler.SetAPI(api.New(zstore, log))
+	defer zstore.Close()
+	log.Printf("api: %s", zstore.Path())
+	if cfg.SPA() != "" {
+		log.Printf("web app: %s", cfg.SPA())
 	}
-	defer os.Remove(cfg.Socket)
-	log.Printf("serve-only on %s (vnc %s)", cfg.Socket, vnc)
+
+	var ln net.Listener
+	if cfg.Socket != "" {
+		ln, err = gateway.ListenUnix(cfg.Socket)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "socket: %v\n", err)
+			return 1
+		}
+		defer os.Remove(cfg.Socket)
+		log.Printf("serve-only on unix:%s (vnc %s)", cfg.Socket, vnc)
+	} else {
+		if port == 0 {
+			port = cfg.Port
+		}
+		if bind == "" {
+			bind = cfg.Bind
+		}
+		ln, err = net.Listen("tcp", net.JoinHostPort(bind, strconv.Itoa(port)))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "listen: %v\n", err)
+			return 1
+		}
+		log.Printf("serve-only on http://%s:%d (vnc %s)", bind, port, vnc)
+	}
+
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 20 * time.Second}
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return 1
 	}

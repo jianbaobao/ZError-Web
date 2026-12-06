@@ -119,11 +119,19 @@ func (s *Server) gatewayHandler() http.Handler {
 
 func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
+		if s.cfg.SPA() != "" && (s.authed(r) || s.gatewayRequest(r)) {
+			s.serveSPA(w, r)
+			return
+		}
 		s.serveStatic(w, r)
 		return
 	}
 	gw := s.gatewayRequest(r)
 	if gw || s.authed(r) {
+		if s.cfg.SPA() != "" {
+			s.serveSPA(w, r)
+			return
+		}
 		page := "vnc.html"
 		target := s.cfg.BaseURL() + page + "?autoconnect=1&resize=scale&reconnect=1&show_dot=1"
 		if gw {
@@ -186,6 +194,45 @@ func (s *Server) handleVNCWebsocket(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/static/")
 	s.serveFileNamed(w, r, name)
+}
+
+// serveSPA serves the built ZError web app (phase B). Unknown paths fall back
+// to index.html so client-side routing keeps working.
+func (s *Server) serveSPA(w http.ResponseWriter, r *http.Request) {
+	root := s.cfg.SPA()
+	name := strings.TrimPrefix(r.URL.Path, "/")
+	if name == "" {
+		name = "index.html"
+	}
+	clean := filepath.Clean("/" + name)
+	full := filepath.Join(root, clean)
+	if !strings.HasPrefix(full, root) {
+		http.NotFound(w, r)
+		return
+	}
+	if info, err := os.Stat(full); err == nil && !info.IsDir() {
+		s.setCacheHeaders(w, clean)
+		http.ServeFile(w, r, full)
+		return
+	}
+	// SPA fallback.
+	index := filepath.Join(root, "index.html")
+	if _, err := os.Stat(index); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeFile(w, r, index)
+}
+
+// setCacheHeaders marks Vite's fingerprinted assets as immutable while keeping
+// entry documents revalidated.
+func (s *Server) setCacheHeaders(w http.ResponseWriter, clean string) {
+	if strings.HasPrefix(clean, "/assets/") {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
 }
 
 func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {

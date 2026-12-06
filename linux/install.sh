@@ -11,6 +11,7 @@ set -euo pipefail
 BUNDLE_DIR=""
 PORT="6080"
 PASSWORD=""
+WEB_MODE="0"
 PREFIX="/opt/zerror-web"
 DATA_DIR="/var/lib/zerror-web"
 SERVICE_NAME="zerror-web"
@@ -24,6 +25,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --bundle) BUNDLE_DIR="${2:-}"; shift 2 ;;
     --port) PORT="${2:-}"; shift 2 ;;
+  --web) WEB_MODE="1"; shift ;;
     --password) PASSWORD="${2:-}"; shift 2 ;;
     --prefix) PREFIX="${2:-}"; shift 2 ;;
     --data) DATA_DIR="${2:-}"; shift 2 ;;
@@ -31,6 +33,7 @@ while [ $# -gt 0 ]; do
       cat <<'EOF'
 用法: sudo ./install.sh [选项]
   --bundle DIR     包含 App/ bin/ lib/ share/ 的运行时目录
+  --web            纯 Web 模式（内置前端，不需要虚拟屏幕/VNC）
   --port PORT      网页端口，默认 6080
   --password PASS  网页访问密码，默认随机生成
   --prefix DIR     安装目录，默认 /opt/zerror-web
@@ -126,6 +129,13 @@ runuser -u "$SERVICE_USER" -- env ZERROR_ROOT="$PREFIX" ZERROR_WEB_DATA="$DATA_D
 printf '%s\n' "$PASSWORD" >"$DATA_DIR/password.txt"
 chown "$SERVICE_USER:$SERVICE_USER" "$DATA_DIR/password.txt"
 chmod 600 "$DATA_DIR/password.txt"
+# 纯 Web 模式：把所有启动路径都指向内置前端，避免退化成 VNC 模式。
+WEB_ENV=""
+if [ "$WEB_MODE" = "1" ]; then
+  export ZERROR_WEB_APP="${PREFIX}/share/webapp"
+  WEB_ENV="Environment=ZERROR_WEB_APP=${PREFIX}/share/webapp
+"
+fi
 
 cat >"/etc/systemd/system/${SERVICE_NAME}.service" <<EOF
 [Unit]
@@ -140,7 +150,7 @@ Environment=ZERROR_ROOT=${PREFIX}
 Environment=ZERROR_WEB_DATA=${DATA_DIR}
 Environment=ZERROR_WEB_PORT=${PORT}
 Environment=ZERROR_WEB_BIND=0.0.0.0
-Environment=HOME=${DATA_DIR}/home
+${WEB_ENV}Environment=HOME=${DATA_DIR}/home
 ExecStart=${PREFIX}/bin/zerror-fnos run
 Restart=always
 RestartSec=3
@@ -156,6 +166,7 @@ export ZERROR_ROOT="${PREFIX}"
 export ZERROR_WEB_DATA="${DATA_DIR}"
 export ZERROR_WEB_PORT="${PORT}"
 export ZERROR_WEB_BIND=0.0.0.0
+[ -n "${ZERROR_WEB_APP:-}" ] && export ZERROR_WEB_APP
 cmd="\${1:-status}"
 case "\$cmd" in
   logs) exec tail -n 200 -f "${DATA_DIR}/logs/runtime.log" ;;
@@ -179,7 +190,7 @@ if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
 else
   warn "未检测到 systemd，使用后台进程启动。"
   runuser -u "$SERVICE_USER" -- env ZERROR_ROOT="$PREFIX" ZERROR_WEB_DATA="$DATA_DIR" \
-    ZERROR_WEB_PORT="$PORT" ZERROR_WEB_BIND=0.0.0.0 \
+    ZERROR_WEB_PORT="$PORT" ZERROR_WEB_BIND=0.0.0.0 ${ZERROR_WEB_APP:+ZERROR_WEB_APP="$ZERROR_WEB_APP"} \
     "$PREFIX/bin/zerror-fnos" run >/dev/null 2>&1 &
   sleep 3
 fi

@@ -21,6 +21,7 @@ type Config struct {
 	Gateway bool   // trust fnOS gateway headers on the Unix socket
 	ScreenW int
 	ScreenH int
+	WebApp  string // optional built SPA directory; empty means noVNC mode
 }
 
 const (
@@ -48,6 +49,7 @@ func Load() (cfg *Config, warnings []string, err error) {
 		Gateway: envBool("ZERROR_GATEWAY", false),
 		ScreenW: 1440,
 		ScreenH: 900,
+		WebApp:  envStr("ZERROR_WEB_APP", ""),
 	}
 
 	cfg.Data = envStr("ZERROR_WEB_DATA", filepath.Join(root, "data"))
@@ -108,6 +110,9 @@ func (c *Config) Home() string    { return filepath.Join(c.Data, "home") }
 func (c *Config) RunDir() string  { return filepath.Join(c.Data, "run") }
 func (c *Config) TmpDir() string  { return filepath.Join(c.Data, "tmp") }
 func (c *Config) WebRoot() string { return filepath.Join(c.Root, "share", "novnc") }
+
+// SPA returns the built web-app directory, or "" when running in noVNC mode.
+func (c *Config) SPA() string { return c.WebApp }
 func (c *Config) PIDFile() string { return filepath.Join(c.Data, "zerror-fnos.pid") }
 
 func (c *Config) Screen() string { return fmt.Sprintf("%dx%d", c.ScreenW, c.ScreenH) }

@@ -95,6 +95,37 @@ func dispatch(db *zdb.DB, cmd string, a map[string]any) (any, error) {
 	case "copy_question":
 		return nil, db.CopyQuestion(i64(a, "question_id", 0), i64(a, "target_folder_id", 0))
 
+	// ---- web 兼容占位 ----
+	//
+	// 这些命令依赖桌面端特有的能力（加密 vault、内嵌浏览器、学习图谱、
+	// CLI 桥），在纯 Web 环境下没有对等实现。返回类型正确的空值，
+	// 让界面按「未配置」处理，而不是弹错误。
+	case "greet":
+		return "", nil
+	case "cli_connect", "cli_disconnect":
+		return nil, nil
+	case "read_config", "read_model_config", "read_auth":
+		return "", nil
+	case "write_config", "write_model_config", "write_auth":
+		return nil, nil
+	case "secure_document_read":
+		return map[string]any{}, nil
+	case "secure_document_write":
+		return a["value"], nil
+	case "secure_redact":
+		return a["value"], nil
+	case "secure_cleanup_legacy":
+		return nil, nil
+	case "list_study_subjects", "get_study_subjects":
+		return []any{}, nil
+	case "get_server_status":
+		// OCS 服务仍是桌面端能力，Web 端如实报告「未运行」。
+		return map[string]any{"running": false, "port": nil, "url": nil}, nil
+	case "stop_server":
+		return map[string]any{"running": false, "port": nil, "url": nil}, nil
+	case "start_server":
+		return nil, fmt.Errorf("%w: OCS 服务需要在桌面端启动（Web 版暂不支持）", zdb.ErrInvalid)
+
 	default:
 		return nil, fmt.Errorf("%w: 未实现命令 %s", zdb.ErrInvalid, cmd)
 	}
