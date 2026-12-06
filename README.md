@@ -194,6 +194,9 @@ zerror-fnos（Go 单二进制，静态链接）
 - 无 Node.js、无数据库、无外部依赖
 - 内置 Mesa 软件渲染、fontconfig、Noto CJK 字体与 XKB 数据，尽量做到开箱即用
 
+更多设计细节见 [docs/architecture.md](docs/architecture.md)，
+后续「直接 Web 化」的迁移计划见 [docs/phase-b-plan.md](docs/phase-b-plan.md)。
+
 ---
 
 ## 六、构建（可选）
