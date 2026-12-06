@@ -139,6 +139,20 @@ func dispatch(h *Handler, db *zdb.DB, cmd string, a map[string]any) (any, error)
 		return nil, nil
 	case "get_study_graph":
 		return db.GetStudyGraph(i64(a, "subject_id", 0))
+	case "set_study_graph":
+		return db.SetStudyGraph(i64(a, "subject_id", 0),
+			nodeInputs(a["nodes"]), edgeInputs(a["edges"]))
+	case "patch_study_graph":
+		return db.PatchStudyGraph(i64(a, "subject_id", 0),
+			nodeInputs(a["add"]), nodePatches(a["update"]), i64slice(a, "remove_ids"))
+	case "list_study_activity":
+		return db.ListStudyActivity(i64(a, "subject_id", 0), int(i64(a, "limit", 0)))
+	case "list_study_heatmap":
+		return db.ListStudyHeatmap(i64(a, "subject_id", 0))
+	case "list_study_timeline_summaries":
+		return db.ListStudyTimelineSummaries(i64(a, "subject_id", 0), int(i64(a, "limit", 0)))
+	case "list_study_activity_between":
+		return db.ListStudyActivityBetween(i64(a, "subject_id", 0), i64(a, "start_ms", 0), i64(a, "end_ms", 0))
 	case "list_question_knowledge":
 		return db.ListQuestionKnowledge(i64slice(a, "question_ids"))
 	case "link_questions_to_node":
@@ -253,6 +267,133 @@ func toI64(v any, def int64) int64 {
 		}
 	}
 	return def
+}
+
+// nodeInputs decodes a graph node list from the command args.
+func nodeInputs(raw any) []zdb.NodeInput {
+	list, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]zdb.NodeInput, 0, len(list))
+	for _, item := range list {
+		obj, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		var node zdb.NodeInput
+		node.Name = str(obj, "name")
+		if v, ok := obj["key"]; ok && v != nil {
+			if s, ok := v.(string); ok {
+				node.Key = &s
+			}
+		}
+		if v, ok := obj["summary"]; ok && v != nil {
+			if s, ok := v.(string); ok {
+				node.Summary = &s
+			}
+		}
+		for _, alias := range []string{"parent_key", "parentKey"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				if s, ok := v.(string); ok {
+					node.ParentKey = &s
+				}
+			}
+		}
+		if v, ok := obj["mastery"]; ok && v != nil {
+			n := int(toI64(v, 0))
+			node.Mastery = &n
+		}
+		out = append(out, node)
+	}
+	return out
+}
+
+// edgeInputs decodes a graph edge list from the command args.
+func edgeInputs(raw any) []zdb.EdgeInput {
+	list, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]zdb.EdgeInput, 0, len(list))
+	for _, item := range list {
+		obj, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		var edge zdb.EdgeInput
+		for _, alias := range []string{"from_key", "fromKey"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				if s, ok := v.(string); ok {
+					edge.FromKey = s
+				}
+			}
+		}
+		for _, alias := range []string{"to_key", "toKey"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				if s, ok := v.(string); ok {
+					edge.ToKey = s
+				}
+			}
+		}
+		if v, ok := obj["relation"]; ok && v != nil {
+			if s, ok := v.(string); ok {
+				edge.Relation = &s
+			}
+		}
+		out = append(out, edge)
+	}
+	return out
+}
+
+// nodePatches decodes a graph node patch list.
+func nodePatches(raw any) []zdb.NodePatch {
+	list, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]zdb.NodePatch, 0, len(list))
+	for _, item := range list {
+		obj, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		patch := zdb.NodePatch{ID: i64(obj, "id", 0)}
+		if v, ok := obj["name"]; ok && v != nil {
+			if s, ok := v.(string); ok {
+				patch.Name = &s
+			}
+		}
+		if v, ok := obj["summary"]; ok && v != nil {
+			if s, ok := v.(string); ok {
+				patch.Summary = &s
+			}
+		}
+		if v, ok := obj["mastery"]; ok && v != nil {
+			n := int(toI64(v, 0))
+			patch.Mastery = &n
+		}
+		for _, alias := range []string{"parent_id", "parentId"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				n := toI64(v, 0)
+				patch.ParentID = &n
+			}
+		}
+		for _, alias := range []string{"forgetting_stage", "forgettingStage"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				n := int(toI64(v, 0))
+				patch.ForgettingStage = &n
+			}
+		}
+		for _, alias := range []string{"sort_order", "sortOrder"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				n := int(toI64(v, 0))
+				patch.SortOrder = &n
+			}
+		}
+		out = append(out, patch)
+	}
+	return out
 }
 
 func i64slice(a map[string]any, key string) []int64 {

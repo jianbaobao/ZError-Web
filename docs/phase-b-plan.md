@@ -204,21 +204,55 @@ OCS 未命中题库时，现在会调用已配置的模型作答，并把答案�
 **尚未接通**：图谱编辑（`set_study_graph` / `patch_study_graph`）、
 学习活动与时间线（`list_study_activity` 等）、遗忘复习（`apply_study_progress`）。
 
+### B12 + B13（2.14.0）图谱编辑与学习活动
+
+科目页从「只能看」变成「能改」了。
+
+**B12 图谱编辑**（`internal/zdb/study_edit.go`）
+
+- `SetStudyGraph` / `PatchStudyGraph` 对应 ZError 的 `set_study_graph` / `patch_study_graph`
+- `insertNodes` 原样移植了 ZError 的 key 生成规则：显式 key 优先，
+  否则 `n{order}`，重名自动加 `_2`/`_3` 后缀；父节点可写 key 或写**节点名**
+  （`name_to_key` 回退），一次最多 60 个节点
+- patch 支持改名 / 摘要 / 掌握度 / 父节点 / 遗忘阶段 / 排序，
+  删除节点时级联清理题目关联、相关边，并把子节点父指针置空
+
+**B13 学习活动与时间线**
+
+- `list_study_activity`（默认 80 条、上限 5000）
+- `list_study_heatmap`（仅 `learn`/`review`，上限 8000）
+- `list_study_timeline_summaries`、`list_study_activity_between`（epoch ms 窗口）
+- `InsertStudyActivity` 对齐 ZError：非 practice 且名字为空则跳过，
+  时间戳写 RFC3339 UTC
+
+**顺手修的问题**：`list_study_activity_between` 最初用本地时间字符串比较，
+ZError 存的是 RFC3339 UTC，导致窗口过滤只匹配到 1 条；改成 UTC 格式化后 3 条全中。
+
+**camelCase 参数**：前端 `invoke` 传的是 `subjectId`，`normalizeKeys` 只转换顶层键，
+patch 数组里的 `parentId`/`forgettingStage`/`sortOrder` 需要自己兼容两种写法，已补。
+
+实测（curl + 界面）：
+
+| 场景 | 结果 |
+| --- | --- |
+| `set_study_graph` 3 节点 1 边 | 树结构、父子关系正确 |
+| `patch` 增/改/删 | 节点增减与字段更新正确 |
+| 掌握度更新后进度 | 0.5，与遗忘曲线一致 |
+| 题目关联/反查 | 双向都对 |
+| 活动 / 热力图 / 时间线 | 3 条活动、3 个点、1 条摘要 |
+| 界面科目页 | **完整渲染图谱**：节点、连线、热力图、时间线摘要、50% 进度 |
+
 ## 待办（后续批次）
 
 | 批次 | 状态 | 说明 |
 | --- | --- | --- |
-| B1 题库（后端 + 前端） | ✅ 2.5.0 | `/api/invoke` + 内置前端 |
-| B2 文件 API | ✅ 2.6.0 | `/api/files` + 浏览器文件桥 |
-| B3 网络代理 | ✅ 2.7.0 | `/api/proxy`，规避 CORS |
-| B6 模型配置 | ✅ 2.8.0 | Web 独立加密存储 + 令牌化密钥 |
-| B7 OCS 题库服务 | ✅ 2.9.0 | `/query` 题库命中 |
-| B8 OCS AI 兜底 | ✅ 2.10.0 | 未命中调用模型并入库 |
-| B9 请求记录 | ✅ 2.11.1 / 2.12.0 | 日志表 + SSE + CORS 预检修复 |
-| B10 图片题 | ✅ 2.11.0 | 视觉模型 + 多模态内容 |
-| B11 科目/知识图谱 | ✅ 2.13.0 | 科目 CRUD + 图谱读取 + 题目关联 |
-| B12 图谱编辑 | ⏳ 待做 | `set_study_graph` / `patch_study_graph` |
-| B13 学习活动/时间线 | ⏳ 待做 | `list_study_activity`、heatmap、时间线摘要 |
+| B1 题库、B2 文件、B3 网络、B6 模型 | ✅ 2.5–2.8 | |
+| B7 OCS 题库、B8 AI 兜底 | ✅ 2.9 / 2.10 | |
+| B9 请求记录、B10 图片题 | ✅ 2.11 / 2.12 | |
+| B11 科目/图谱读取 | ✅ 2.13.0 | 科目 CRUD + 遗忘曲线进度 |
+| B12 图谱编辑、B13 学习活动 | ✅ 2.14.0 | set/patch + 活动/热力图/时间线 |
+| B14 复习推进 | ⏳ 待做 | `apply_study_progress`（遗忘复习写回掌握度） |
+| B15 科目合并/拆分 | ⏳ 待做 | `merge_study_subjects` / `split_study_subject` |
 | B4 浏览器原生 | ⏳ 待做 | clipboard/opener 已降级，余下细节 |
 | B5 内嵌浏览器 | ⏳ 待做 | browser_* → 服务端 headless Chromium（最大风险） |
 
