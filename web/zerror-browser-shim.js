@@ -15,6 +15,7 @@
           function wrappedInvoke(cmd, args) {
             try {
               if (cmd === 'browser_open' && args && args.id) {
+                closeStream()
                 state.id = String(args.id)
                 schedule(120)
               } else if (cmd === 'browser_close' && args && args.id && state.id === String(args.id)) {
@@ -92,6 +93,7 @@
           }
 
           function teardown() {
+            closeStream()
             if (state.wrap && state.wrap.parentNode) state.wrap.parentNode.removeChild(state.wrap)
             state.wrap = null
             state.imgEl = null
@@ -103,13 +105,50 @@
             state.timer = setTimeout(tick, delay || 700)
           }
 
+          // SSE 推流优先进；不可用或断流时退回轮询截图。
+          function connectStream(id) {
+            if (state.es || !window.EventSource) return
+            try {
+              var base = (document.querySelector('base') && document.querySelector('base').href) || '/'
+              var url = new URL('api/browser/stream?id=' + encodeURIComponent(id), base).toString()
+              var es = new EventSource(url)
+              state.es = es
+              state.streamStart = Date.now()
+              es.onmessage = function (event) {
+                state.streamOk = true
+                state.frames = (state.frames || 0) + 1
+                if (state.imgEl && event.data && state.imgEl.getAttribute('src') !== event.data) {
+                  state.imgEl.setAttribute('src', event.data)
+                }
+                if (state.timer) { clearTimeout(state.timer); state.timer = null }
+              }
+              es.onerror = function () { closeStream(); schedule(300) }
+            } catch (e) { schedule(600) }
+          }
+
+          function closeStream() {
+            if (state.es) { try { state.es.close() } catch (e) {} }
+            state.es = null
+            state.streamOk = false
+          }
+
           function tick() {
             state.timer = null
             var id = pickId()
-            if (!id) { schedule(1200); return }
+            if (!id) { closeStream(); schedule(1200); return }
             var host = hostEl()
             if (!host) { schedule(900); return }
             ensureSurface(host)
+            connectStream(id)
+            if (state.es) {
+              // 推流若 1.6 秒还没来第一帧，说明这台 Chrome 不支持，退回轮询。
+              if (!state.streamOk && state.streamStart && Date.now() - state.streamStart > 1600) {
+                closeStream()
+              } else {
+                schedule(600)
+                return
+              }
+            }
             if (state.busy) { schedule(400); return }
             state.busy = true
             wrappedInvoke('browser_screenshot', { id: id })
@@ -121,7 +160,7 @@
                 if (state.imgEl && state.imgEl.getAttribute('src') !== shot.image) {
                   state.imgEl.setAttribute('src', shot.image)
                 }
-                schedule(700)
+                schedule(180)
               })
               .catch(function () { schedule(1500) })
               .then(function () { state.busy = false })

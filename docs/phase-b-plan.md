@@ -324,6 +324,37 @@ webview 覆盖层，改用**服务端 headless Chrome + CDP**，界面按截图�
 `browser_network_*` 与 `browser_cdp_stats` 目前返回空集（未装网络抓包）。
 网课自动化这类长流程建议仍在桌面版执行。
 
+### B16 + B17（2.17.0）网络面板与镜像提速
+
+**B17 镜像延迟**：0.7 秒一轮的截图轮询在输入时体感很差，改成两条通道。
+
+- 新增 CDP **screencast** 推流：`Page.startScreencast` → 事件回调 → SSE
+  通道 `GET /api/browser/stream?id=<页 id>`；前端 shim 优先用 `EventSource`
+  订阅，断流或 1.6 秒没首帧就自动退回截图轮询
+- 截图格式从 PNG 换成 **JPEG(q70)**，单帧从 ~105 KB 降到 ~17 KB；
+  轮询间隔从 700 ms 降到 180 ms
+- 实测：推流 **3 秒 60 帧（约 20 fps）**，界面端 4 秒 60 帧（约 15 fps）；
+  改前只有约 1.4–4.5 fps
+
+**B16 网络面板**：`browser_network_recent` / `browser_network_watch` /
+`browser_cdp_stats` 之前返回空集，现在有真实数据。
+
+- `internal/browser/network.go`：订阅 `Network.requestWillBeSent` /
+  `responseReceived` / `loadingFailed`，每页保留最近 300 条的环形缓冲
+- `browser_cdp_stats` 汇总总数、失败数与平均耗时
+- 实测：打开页面后能查到 `GET 200 /clock.html` 与 `GET 404 /favicon.ico`
+
+**踩到的死锁（重要）**：事件回调运行在 CDP 的 read loop 里，
+最初在回调中同步 `send()`（等自己的响应）和抢 `m.mu`，直接把 read loop 堵死，
+表现为 `browser_open` 报 `CDP 命令超时（Page.navigate）`。修法是：
+
+1. `screencastFrameAck` 改成 `go func(){}` 异步发送
+2. 事件侧数据改用独立的 `evMu sync.RWMutex`，绝不与 CDP 往返嵌套
+
+**另一个坑**：shim 里 `new URL('api/...', '/')` 会抛
+`Invalid base URL`，`document.baseURI` 才是绝对地址 —— 用错会导致
+推流静默不生效、只能退回轮询。
+
 ## 待办（后续批次）
 
 | 批次 | 状态 | 说明 |
@@ -334,9 +365,8 @@ webview 覆盖层，改用**服务端 headless Chrome + CDP**，界面按截图�
 | B11–B13 科目/图谱/活动 | ✅ 2.13 / 2.14 | |
 | B14–B15 复习/合并拆分 | ✅ 2.15.0 | |
 | B5 内嵌浏览器 | ✅ 2.16.0 | headless Chrome + CDP + 截图镜像 |
+| B16 网络面板、B17 镜像提速 | ✅ 2.17.0 | 环形缓冲 + screencast 推流 |
 | B4 浏览器原生细节 | ⏳ 待做 | 剪贴板写入、文件选择等零星项 |
-| B16 浏览器网络面板 | ⏳ 待做 | `browser_network_*` 接 CDP Network 事件 |
-| B17 镜像交互体验 | ⏳ 待做 | 截图改为 CDP screencast 推流，降低延迟 |
 
 ## 与桌面版的差异（有意为之）
 

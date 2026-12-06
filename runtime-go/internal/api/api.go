@@ -60,6 +60,10 @@ func (h *Handler) SetBrowser(manager *browser.Manager) { h.browser = manager }
 // ServeHTTP routes /api/... requests (the gateway strips the fnOS prefix).
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api"), "/")
+	if path == "/browser/stream" {
+		h.handleBrowserStream(w, r)
+		return
+	}
 	if path == "/proxy" {
 		h.handleProxy(w, r)
 		return

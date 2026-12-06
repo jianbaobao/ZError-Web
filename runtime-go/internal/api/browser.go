@@ -211,11 +211,32 @@ func dispatchBrowser(mgr *browser.Manager, cmd string, a map[string]any) (any, b
 			`(function(){var el=document.querySelector(%s); if(!el) return {ok:false}; el.focus(); return {ok:true};})()`,
 			jsString(selector)))
 
-	case "browser_cdp_stats", "browser_network_recent", "browser_network_watch",
-		"browser_push_last":
-		// No network tap installed yet; report an empty, well-formed result
-		// rather than failing the caller's flow.
-		return map[string]any{"entries": []any{}, "count": 0}, true, nil
+	case "browser_network_recent", "browser_network_watch":
+		entries, err := mgr.RecentNetwork(id, int(i64(a, "limit", 100)))
+		if err != nil {
+			return nil, true, err
+		}
+		return map[string]any{"entries": entries, "count": len(entries)}, true, nil
+	case "browser_cdp_stats":
+		entries, err := mgr.RecentNetwork(id, 500)
+		if err != nil {
+			return nil, true, err
+		}
+		failed := 0
+		var total int64
+		for _, entry := range entries {
+			if entry.Failed != "" || entry.Status >= 400 {
+				failed++
+			}
+			total += entry.Duration
+		}
+		stats := map[string]any{"count": len(entries), "failed": failed}
+		if len(entries) > 0 {
+			stats["avgDurationMs"] = total / int64(len(entries))
+		}
+		return stats, true, nil
+	case "browser_push_last":
+		return nilResult(nil)
 	}
 
 	return nil, true, fmt.Errorf("%w: 未知浏览器命令 %s", browser.ErrBadRequest, cmd)

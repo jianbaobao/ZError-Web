@@ -21,7 +21,7 @@ import (
 )
 
 // version is injected at build time with -ldflags "-X main.version=...".
-var version = "2.16.0"
+var version = "2.17.0"
 
 func main() {
 	os.Exit(cli.Run(version, os.Args[1:]))

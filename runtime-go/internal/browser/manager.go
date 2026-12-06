@@ -25,6 +25,15 @@ type Manager struct {
 	targets  map[string]*pageTarget // browser id -> CDP target + session
 	state    map[string]*pageState
 	starting bool
+
+	// evMu guards the event-side maps below. It must never be held across a CDP
+	// round-trip: the read loop calls into handleEvent, so blocking here would
+	// stop responses from being delivered and deadlock every command.
+	evMu          sync.RWMutex
+	sessions      map[string]string        // flattened sessionID -> browser id
+	frames        map[string]*frameBroker  // browser id -> screencast frames
+	screencasting map[string]bool
+	net           map[string]*netLog // browser id -> captured requests
 }
 
 // pageTarget keeps the DevTools target id (needed to close it) and the
@@ -49,8 +58,12 @@ func NewManager(log *logx.Logger, dataDir string) *Manager {
 	return &Manager{
 		log:      log,
 		dataDir:  dataDir,
-		targets:  map[string]*pageTarget{},
-		state:    map[string]*pageState{},
+		targets:       map[string]*pageTarget{},
+		state:         map[string]*pageState{},
+		sessions:      map[string]string{},
+		frames:        map[string]*frameBroker{},
+		screencasting: map[string]bool{},
+		net:           map[string]*netLog{},
 	}
 }
 
@@ -87,6 +100,7 @@ func (m *Manager) ensureLocked() error {
 	}
 	m.proc = proc
 	m.conn = conn
+	conn.onEvent = m.handleEvent
 	return nil
 }
 
@@ -120,6 +134,12 @@ func (m *Manager) Open(id, url string, hidden bool) error {
 		return err
 	}
 	m.targets[id] = target
+	m.evMu.Lock()
+	m.sessions[target.sessionID] = id
+	if _, ok := m.net[id]; !ok {
+		m.net[id] = newNetLog()
+	}
+	m.evMu.Unlock()
 	m.state[id] = &pageState{id: id, url: url, zoom: 1, created: time.Now(), lastUsed: time.Now()}
 	return m.navigateLocked(id, url)
 }
@@ -200,6 +220,14 @@ func (m *Manager) Close(id string) error {
 	}
 	if m.conn != nil {
 		_, _ = m.conn.send("Target.closeTarget", map[string]any{"targetId": page.targetID}, "", 15*time.Second)
+	}
+	if page, ok := m.targets[id]; ok {
+		m.evMu.Lock()
+		delete(m.sessions, page.sessionID)
+		delete(m.screencasting, id)
+		delete(m.frames, id)
+		delete(m.net, id)
+		m.evMu.Unlock()
 	}
 	delete(m.targets, id)
 	delete(m.state, id)
@@ -338,8 +366,10 @@ func (m *Manager) Screenshot(id string) (map[string]any, error) {
 	if st != nil {
 		st.lastUsed = time.Now()
 	}
+	// JPEG keeps the payload small enough to mirror at ~5 fps; PNG is only used
+	// when the caller explicitly asks for it.
 	raw, err := m.conn.send("Page.captureScreenshot",
-		map[string]any{"format": "png", "captureBeyondViewport": false}, page.sessionID, 60*time.Second)
+		map[string]any{"format": "jpeg", "quality": 70, "captureBeyondViewport": false}, page.sessionID, 60*time.Second)
 	if err != nil {
 		return nil, err
 	}
@@ -358,7 +388,7 @@ func (m *Manager) Screenshot(id string) (map[string]any, error) {
 	}
 	return map[string]any{
 		"url":   url,
-		"image": "data:image/png;base64," + shot.Data,
+		"image": "data:image/jpeg;base64," + shot.Data,
 	}, nil
 }
 
