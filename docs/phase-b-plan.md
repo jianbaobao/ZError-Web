@@ -60,16 +60,54 @@
 实测：浏览器里「添加题目」表单提交后题目落库并回显；
 文件上传/下载/删除、UTF-8 文件名、鉴权、404/400 边界全部正确。
 
+### B3（2.7.0）
+
+浏览器直连第三方 API 会被 CORS 挡住（AI 服务商、校园接口基本都不发 CORS 头），
+桌面端靠 Tauri 的 http 插件绕过。Web 版改为**服务端代发**：
+
+- `POST /api/proxy` — 描述请求（url / method / headers / body）→ 返回
+  `{status, headers, body}`，文本响应直接回字符串，二进制回 base64
+- 浏览器桥的 `plugin:http|fetch` 改走代理，并补齐 `Response` 的
+  `arrayBuffer/text/json/ok` 等接口，调用方无需改动
+- 护栏：仅 http/https；回环地址放行（OCS 与本地模型需要）；其他内网网段拦截；
+  请求 16 MiB、响应 32 MiB 上限；90 秒超时；最多 5 次重定向
+
+实测：页面内直连 `https://www.baidu.com` 报 `Failed to fetch`（CORS），
+经代理返回 200/227 字节；`https://api.deepseek.com/chat/completions`
+返回 401 JSON（证明请求确实到达服务商），GitHub API 正常返回 JSON。
+
 ## 待办（后续批次）
 
 | 批次 | 状态 | 说明 |
 | --- | --- | --- |
 | B1 题库（后端 + 前端） | ✅ 2.5.0 | `/api/invoke` + 内置前端 |
 | B2 文件 API | ✅ 2.6.0 | `/api/files` + 浏览器文件桥 |
-| B3 网络与事件 | ⏳ 待做 | plugin-http 服务端代理、event → SSE |
+| B3 网络代理 | ✅ 2.7.0 | `/api/proxy`，规避 CORS |
 | B4 浏览器原生 | ⏳ 待做 | clipboard/opener 已降级，余下细节 |
 | B5 内嵌浏览器 | ⏳ 待做 | browser_* → 服务端 headless Chromium（最大风险） |
-| B6 模型 / OCS | ⏳ 待做 | 加密 vault 与 warp 服务需要独立设计 |
+| B6 模型配置 | 🔍 已勘察 | 见下节，方案已明确 |
+| B7 OCS 服务 | ⏳ 待做 | Rust warp 服务需要独立设计 |
+
+## B6 勘察结论（下一轮可直接实施）
+
+ZError 的配置存放在 `secure/vault.enc`，格式已经完全摸清，**Go 可以原样实现**：
+
+```
+文件内容 = "zerror-secure-v1:" + base64( nonce[12] || AES-256-GCM(明文) + tag[16] )
+AAD      = 文档名（vault 本身用 "vault"）
+密钥     = 32 字节，Linux 下由 secret-tool 保管：
+           secret-tool lookup application cc.zerror.credentials key vault-master-v1
+           （值是 base64 编码的 32 字节）
+```
+
+待处理的两个细节：
+
+1. `protect_document` 会把 API key 从文档里抽出、替换成引用（`secrets` 表与
+   `DEEPSEEK_KEY_ID = "search/deepseekApiKey"` 等），需要照着实现双向映射。
+2. 写回必须先写 `.tmp` 再 rename（源码里的 `atomic_write`），并且目录 0700、文件 0600。
+
+风险：写错会破坏用户已有的 `vault.enc`。实施时必须先备份原文件、只在新文件上重建，
+并在失败时回滚。
 
 ## 为什么模型 / OCS 还没迁
 

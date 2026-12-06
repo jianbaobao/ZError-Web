@@ -107,6 +107,83 @@
           return String(path).slice('web-file://'.length)
         }
 
+        // ---- 网络桥（阶段 B / B3）----
+        // 服务端代发请求，规避第三方 API 的 CORS 限制。
+        function toText(body) {
+          if (body == null) return ''
+          if (typeof body === 'string') return body
+          if (body instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(body))
+          if (ArrayBuffer.isView(body)) return new TextDecoder().decode(body)
+          try {
+            return JSON.stringify(body)
+          } catch (e) {
+            return String(body)
+          }
+        }
+
+        function relayFetch(args) {
+          args = args || {}
+          var headers = {}
+          var raw = args.headers || {}
+          Object.keys(raw).forEach(function (k) {
+            var v = raw[k]
+            headers[k] = typeof v === 'string' ? v : String(v)
+          })
+          var payload = {
+            url: args.url,
+            method: args.method || 'GET',
+            headers: headers,
+            body: toText(args.body),
+            base64: false,
+          }
+          return fetch(base + 'api/proxy', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          })
+            .then(function (r) {
+              return r.text().then(function (t) {
+                var data = null
+                try {
+                  data = JSON.parse(t)
+                } catch (e) {}
+                if (!r.ok) {
+                  throw new Error((data && data.error) || '代理请求失败: ' + r.status)
+                }
+                var bodyOut
+                if (data.base64) {
+                  var bin = atob(data.body || '')
+                  var bytes = new Uint8Array(bin.length)
+                  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+                  bodyOut = bytes.buffer
+                } else {
+                  bodyOut = new TextEncoder().encode(data.body || '').buffer
+                }
+                return {
+                  status: data.status,
+                  statusText: '',
+                  headers: data.headers || {},
+                  url: data.url || args.url,
+                  body: bodyOut,
+                  ok: data.status >= 200 && data.status < 300,
+                  async arrayBuffer() {
+                    return bodyOut
+                  },
+                  async text() {
+                    return new TextDecoder().decode(new Uint8Array(bodyOut))
+                  },
+                  async json() {
+                    return JSON.parse(new TextDecoder().decode(new Uint8Array(bodyOut)))
+                  },
+                }
+              })
+            })
+            .catch(function (e) {
+              throw new Error('网络请求失败: ' + (e && e.message ? e.message : e))
+            })
+        }
+
         function downloadByID(id, name) {
           var a = document.createElement('a')
           a.href = base + 'api/files/' + encodeURIComponent(id)
@@ -146,25 +223,9 @@
           if (plugin === 'http') {
             if (op === 'fetch_cancel') return Promise.resolve(null)
             if (op === 'fetch') {
-              return fetch(args.url, {
-                method: args.method || 'GET',
-                headers: args.headers || {},
-                body: args.body || undefined,
-                signal: args.signal,
-              })
-                .then(function (resp) {
-                  return resp.arrayBuffer().then(function (buf) {
-                    var bytes = Array.from(new Uint8Array(buf))
-                    var headers = {}
-                    resp.headers.forEach(function (v, k) {
-                      headers[k] = v
-                    })
-                    return Promise.resolve({ status: resp.status, headers: headers, body: bytes })
-                  })
-                })
-                .catch(function (e) {
-                  throw new Error('网络请求失败: ' + (e && e.message ? e.message : e))
-                })
+              // 第三方 API 基本不发 CORS 头，浏览器直连会被拦。
+              // 改由服务端代发：POST /api/proxy。
+              return relayFetch(args)
             }
             return unsupported(cmd)
           }

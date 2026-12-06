@@ -17,6 +17,7 @@ import (
 
 	"zerror-fnos/internal/files"
 	"zerror-fnos/internal/logx"
+	"zerror-fnos/internal/proxy"
 	"zerror-fnos/internal/zdb"
 )
 
@@ -24,6 +25,7 @@ import (
 type Handler struct {
 	store *zdb.Store
 	files *files.Store
+	relay *proxy.Client
 	log   *logx.Logger
 }
 
@@ -36,9 +38,16 @@ func New(store *zdb.Store, log *logx.Logger) *Handler {
 // /api/files endpoints report 503.
 func (h *Handler) SetFiles(store *files.Store) { h.files = store }
 
+// SetProxy attaches the outbound HTTP relay (phase B, B3).
+func (h *Handler) SetProxy(relay *proxy.Client) { h.relay = relay }
+
 // ServeHTTP routes /api/... requests (the gateway strips the fnOS prefix).
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api"), "/")
+	if path == "/proxy" {
+		h.handleProxy(w, r)
+		return
+	}
 	if path == "/files" || strings.HasPrefix(path, "/files/") {
 		h.handleFiles(w, r, strings.TrimPrefix(path, "/files"))
 		return

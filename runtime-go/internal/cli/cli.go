@@ -19,6 +19,7 @@ import (
 	"zerror-fnos/internal/files"
 	"zerror-fnos/internal/gateway"
 	"zerror-fnos/internal/logx"
+	"zerror-fnos/internal/proxy"
 	"zerror-fnos/internal/supervisor"
 	"zerror-fnos/internal/zdb"
 )
@@ -142,6 +143,7 @@ func runService(version string) int {
 		apiHandler.SetFiles(fstore)
 		log.Printf("files: %s", fstore.Root)
 	}
+	apiHandler.SetProxy(proxy.New())
 	handler.SetAPI(apiHandler)
 	defer zstore.Close()
 	log.Printf("api: 已挂载 /api（数据库 %s，首次访问时自动打开）", zstore.Path())
@@ -247,6 +249,7 @@ func runServeOnly(args []string) int {
 		apiHandler.SetFiles(fstore)
 		log.Printf("files: %s", fstore.Root)
 	}
+	apiHandler.SetProxy(proxy.New())
 	handler.SetAPI(apiHandler)
 	defer zstore.Close()
 	log.Printf("api: %s", zstore.Path())

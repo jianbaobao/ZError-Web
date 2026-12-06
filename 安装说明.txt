@@ -28,7 +28,7 @@ Releases：   https://github.com/jianbaobao/ZError-Web/releases/latest
 
 二、飞牛 fnOS 安装
 ------------------
-1. 下载 zerror-fnos-x86-2.6.0.fpk
+1. 下载 zerror-fnos-x86-2.7.0.fpk
 2. 飞牛「应用中心 → 手动安装」选择该文件
 3. 安装完成后点桌面「ZError 题库」图标
 4. 应用直接在飞牛窗口内打开（标准 iframe 入口 + 统一网关），
@@ -38,8 +38,8 @@ Releases：   https://github.com/jianbaobao/ZError-Web/releases/latest
 
 三、如果飞牛提示 Failed to fetch
 --------------------------------
-2.6.0 包已移除 python312 依赖，请确认下载的是：
-  zerror-fnos-x86-2.6.0.fpk
+2.7.0 包已移除 python312 依赖，请确认下载的是：
+  zerror-fnos-x86-2.7.0.fpk
 
 如果应用中心仍然报错，通常是应用中心自身网络/DNS 问题，可以绕过它，
 直接在飞牛 SSH 里安装 Linux 版：
@@ -64,7 +64,7 @@ Releases：   https://github.com/jianbaobao/ZError-Web/releases/latest
 四、文件说明
 ------------
 dist/ZError-Web-linux-x86_64.run        Linux 自解压安装程序（推荐）
-dist/zerror-fnos-x86-2.6.0.fpk          飞牛 fnOS 应用包
+dist/zerror-fnos-x86-2.7.0.fpk          飞牛 fnOS 应用包
 dist/zerror-web-linux-x86_64.tar.gz     透明安装包（install.sh + bundle）
 dist/install-remote.sh                  在线一键安装脚本
 dist/SHA256SUMS                         校验和
