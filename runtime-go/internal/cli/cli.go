@@ -19,6 +19,7 @@ import (
 	"zerror-fnos/internal/files"
 	"zerror-fnos/internal/gateway"
 	"zerror-fnos/internal/logx"
+	"zerror-fnos/internal/ocs"
 	"zerror-fnos/internal/proxy"
 	"zerror-fnos/internal/secret"
 	"zerror-fnos/internal/supervisor"
@@ -145,6 +146,16 @@ func runService(version string) int {
 		log.Printf("files: %s", fstore.Root)
 	}
 	apiHandler.SetProxy(proxy.New())
+	ocsServer := ocs.New(zstore, log)
+	apiHandler.SetOCS(ocsServer)
+	if ocsPort := os.Getenv("ZERROR_OCS_PORT"); ocsPort != "" {
+		if n, convErr := strconv.Atoi(ocsPort); convErr == nil {
+			if _, startErr := ocsServer.Start(n); startErr != nil {
+				log.Printf("ocs: 启动失败（%v）", startErr)
+			}
+		}
+	}
+	defer ocsServer.Stop()
 	if sstore, serr := secret.New(filepath.Join(cfg.Data, "secure")); serr != nil {
 		log.Printf("secret: 配置存储不可用（%v）", serr)
 	} else {
@@ -257,6 +268,16 @@ func runServeOnly(args []string) int {
 		log.Printf("files: %s", fstore.Root)
 	}
 	apiHandler.SetProxy(proxy.New())
+	ocsServer := ocs.New(zstore, log)
+	apiHandler.SetOCS(ocsServer)
+	if ocsPort := os.Getenv("ZERROR_OCS_PORT"); ocsPort != "" {
+		if n, convErr := strconv.Atoi(ocsPort); convErr == nil {
+			if _, startErr := ocsServer.Start(n); startErr != nil {
+				log.Printf("ocs: 启动失败（%v）", startErr)
+			}
+		}
+	}
+	defer ocsServer.Stop()
 	if sstore, serr := secret.New(filepath.Join(cfg.Data, "secure")); serr != nil {
 		log.Printf("secret: 配置存储不可用（%v）", serr)
 	} else {

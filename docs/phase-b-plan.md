@@ -98,6 +98,26 @@ $DATA/secure/documents.enc  AES-256-GCM(JSON)，原子替换写入
 `documents.enc` 里搜不到明文；带令牌的请求经 `/api/proxy` 出去后，
 上游收到的是真实密钥（用 httpbin 回显头验证）。
 
+### B7（2.9.0）
+
+OCS 是 ZError 的对外答题接口：浏览器脚本把页面上的题发过来，服务端回答案。
+桌面端在 Tauri 进程里跑 warp 服务；这里改由 Go 运行时承担。
+
+- `internal/ocs`：独立监听器（默认 3000），`/query`（GET + POST）、`/api/status`、`/api/time`
+- 题库匹配走 `QuestionSearchText` 的规范化文本：题干 + 选项精确匹配，
+  选项对不上时退回仅题干匹配；全角标点、多余空格都能对上
+- 响应结构与 ZError 一致：`{code, data:{id, question, answer, is_ai, is_pending_correction}, message}`
+- 带 CORS 头，OCS 脚本可直接跨域调用
+- 界面「启动服务 / 停止」按钮接通 `start_server` / `stop_server` / `get_server_status`
+
+实测：界面点「启动服务」→ 弹出「未选择模型」提示 → 「仍然开启」→
+地址栏显示 `http://127.0.0.1:3000`；`/query` 命中返回答案，
+未命中返回 `code 1` 与说明；停止后端口关闭。
+
+**当前范围**：只做题库命中。题库里没有的题不会调用 AI（返回 code 1 并说明），
+因为 AI 答题链路涉及提示词、流式回传和存档策略，仍在桌面端。
+请求记录列表也尚未写入数据库，界面显示 0 条。
+
 ## 待办（后续批次）
 
 | 批次 | 状态 | 说明 |
@@ -105,10 +125,12 @@ $DATA/secure/documents.enc  AES-256-GCM(JSON)，原子替换写入
 | B1 题库（后端 + 前端） | ✅ 2.5.0 | `/api/invoke` + 内置前端 |
 | B2 文件 API | ✅ 2.6.0 | `/api/files` + 浏览器文件桥 |
 | B3 网络代理 | ✅ 2.7.0 | `/api/proxy`，规避 CORS |
+| B6 模型配置 | ✅ 2.8.0 | Web 独立加密存储 + 令牌化密钥 |
+| B7 OCS 题库服务 | ✅ 2.9.0 | `/query` 题库命中 |
 | B4 浏览器原生 | ⏳ 待做 | clipboard/opener 已降级，余下细节 |
 | B5 内嵌浏览器 | ⏳ 待做 | browser_* → 服务端 headless Chromium（最大风险） |
-| B6 模型配置 | ✅ 2.8.0 | Web 独立加密存储 + 令牌化密钥 |
-| B7 OCS 服务 | ⏳ 待做 | Rust warp 服务需要独立设计 |
+| B8 OCS AI 兜底 | ⏳ 待做 | 题库未命中时调用模型作答 |
+| B9 请求记录 | ⏳ 待做 | `/query` 写入 RequestLogs 表 |
 
 ## 与桌面版的差异（有意为之）
 

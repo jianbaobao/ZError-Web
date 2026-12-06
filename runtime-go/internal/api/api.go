@@ -17,6 +17,7 @@ import (
 
 	"zerror-fnos/internal/files"
 	"zerror-fnos/internal/logx"
+	"zerror-fnos/internal/ocs"
 	"zerror-fnos/internal/proxy"
 	"zerror-fnos/internal/secret"
 	"zerror-fnos/internal/zdb"
@@ -28,6 +29,7 @@ type Handler struct {
 	files   *files.Store
 	relay   *proxy.Client
 	secrets *secret.Store
+	ocs     *ocs.Server
 	log     *logx.Logger
 }
 
@@ -45,6 +47,9 @@ func (h *Handler) SetProxy(relay *proxy.Client) { h.relay = relay }
 
 // SetSecrets attaches the encrypted document store (phase B, B6).
 func (h *Handler) SetSecrets(store *secret.Store) { h.secrets = store }
+
+// SetOCS attaches the OCS question service (phase B, B7).
+func (h *Handler) SetOCS(server *ocs.Server) { h.ocs = server }
 
 // ServeHTTP routes /api/... requests (the gateway strips the fnOS prefix).
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

@@ -1,4 +1,4 @@
-﻿package api
+package api
 
 import (
 	"encoding/json"
@@ -129,12 +129,21 @@ func dispatch(h *Handler, db *zdb.DB, cmd string, a map[string]any) (any, error)
 	case "list_study_subjects", "get_study_subjects":
 		return []any{}, nil
 	case "get_server_status":
-		// OCS 服务仍是桌面端能力，Web 端如实报告「未运行」。
-		return map[string]any{"running": false, "port": nil, "url": nil}, nil
+		if h.ocs == nil {
+			return map[string]any{"running": false, "port": nil, "url": nil}, nil
+		}
+		return h.ocs.Status(), nil
 	case "stop_server":
-		return map[string]any{"running": false, "port": nil, "url": nil}, nil
+		if h.ocs == nil {
+			return map[string]any{"running": false, "port": nil, "url": nil}, nil
+		}
+		return h.ocs.Stop(), nil
 	case "start_server":
-		return nil, fmt.Errorf("%w: OCS 服务需要在桌面端启动（Web 版暂不支持）", zdb.ErrInvalid)
+		if h.ocs == nil {
+			return nil, fmt.Errorf("%w: OCS 服务不可用", zdb.ErrInvalid)
+		}
+		port := int(i64(a, "port", 3000))
+		return h.ocs.Start(port)
 
 	default:
 		return nil, fmt.Errorf("%w: 未实现命令 %s", zdb.ErrInvalid, cmd)
