@@ -30,7 +30,49 @@
 - **内嵌浏览器**：`browser_*`（open/navigate/cdp/screenshot…，约 40 个）
 - **平台**：`app_update_target` `clear_macos_quarantine` `segment_text` `stat_local_file`
 
-## 迁移策略
+## 已完成（2.4.1）
+
+B1 的**数据层**已落地，前端业务代码尚未切换，但后端 HTTP 接口已经可用：
+
+- `internal/zdb`：纯 Go SQLite 数据层，读写 ZError 的 `airesponses.db`
+  - 复用 ZError 数据库，写入后立即出现在 ZError 界面
+  - 内置 ZError 的三个 SQL 标量函数（`ze_search_text` / `ze_match_title` / `ze_title_grams`），
+    保证外部写入时 ZError 的搜索触发器仍在维护 FTS 索引
+  - 惰性连接：ZError 首次启动创建数据库后自动可用
+- `internal/api`：`/api/folders`、`/api/questions` 的增删改查 + 分页搜索
+- 鉴权：端口模式走 Cookie 会话，fnOS 模式走统一网关身份头
+
+已验证：通过 `/api` 创建的文件夹与题目，在 ZError 原生界面「题目管理器」中可见，
+且 `QuestionSearchText` / `QuestionSearchGrams` 索引正确生成。
+
+## 待办（后续批次）
+
+| 批次 | 状态 | 说明 |
+| --- | --- | --- |
+| B1 数据层 | ✅ 已完成 | `/api` 题库接口 |
+| B1 前端切换 | ⏳ 待做 | `PlatformAdapter` + `web.ts` 把 `invoke` 映射到 `/api` |
+| B2 文件 API | ⏳ 待做 | fs/dialog → 服务端文件列表/读写/上传 |
+| B3 网络与事件 | ⏳ 待做 | plugin-http 代理、event → SSE/WebSocket |
+| B4 浏览器原生 | ⏳ 待做 | clipboard/opener/window/path |
+| B5 内嵌浏览器 | ⏳ 待做 | browser_* → 服务端 headless Chromium（最大风险） |
+| B6 收尾 | ⏳ 待做 | updater/process/webview |
+
+## 详细拆解（B1 前端切换）
+
+1. 新建 `src/services/platform/adapter.ts`，定义：
+   ```ts
+   export interface PlatformAdapter {
+     kind: 'tauri' | 'web'
+     invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T>
+     readFile(path: string): Promise<Uint8Array>
+     writeFile(path: string, data: Uint8Array): Promise<void>
+   }
+   ```
+2. `platform/tauri.ts` 用现有 `@tauri-apps/api/core` 实现；
+   `platform/web.ts` 把 `invoke('get_folders')` 映射为 `fetch('/api/folders')`。
+3. 用 `VITE_PLATFORM=web` 构建浏览器版，验证题库 CRUD。
+
+其他批次细节见上文「迁移策略」。
 
 ### 分层原则
 
