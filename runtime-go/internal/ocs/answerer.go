@@ -27,7 +27,7 @@ func NewAnswerer(store *zdb.Store, secrets *secret.Store, save bool) *AIAnswerer
 }
 
 // Answer implements Server's Answerer interface.
-func (a *AIAnswerer) Answer(ctx context.Context, title, options, queryType string) (string, int64, error) {
+func (a *AIAnswerer) Answer(ctx context.Context, title, options, queryType string, images []string) (string, int64, error) {
 	raw, err := a.secret.Read("model_settings")
 	if err != nil {
 		return "", 0, err
@@ -35,12 +35,12 @@ func (a *AIAnswerer) Answer(ctx context.Context, title, options, queryType strin
 	model, err := ai.PickModel(json.RawMessage(raw), func(ref string) string {
 		value, _ := a.secret.Resolve(ref)
 		return value
-	})
+	}, len(images) > 0)
 	if err != nil {
 		return "", 0, err
 	}
 	prompt := ai.BuildPrompt(title, options, queryType)
-	answer, err := a.client.Answer(ctx, model, prompt)
+	answer, err := a.client.Answer(ctx, model, prompt, images)
 	if err != nil {
 		return "", 0, err
 	}

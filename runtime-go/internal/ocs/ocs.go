@@ -12,6 +12,8 @@ package ocs
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -49,7 +51,7 @@ type Server struct {
 // QuestionAnswerer answers a question with the configured model and optionally
 // stores it. Implemented by AIAnswerer.
 type QuestionAnswerer interface {
-	Answer(ctx context.Context, title, options, queryType string) (answer string, savedID int64, err error)
+	Answer(ctx context.Context, title, options, queryType string, images []string) (answer string, savedID int64, err error)
 }
 
 // New builds the OCS server bound to the question-bank store.
@@ -183,14 +185,44 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	started := time.Now()
+	requestID := newRequestID()
+	ip, userAgent := clientInfo(r)
+	rawBody, _ := json.Marshal(req)
+	logQuery := func(status int, response any) {
+		if db, dbErr := s.store.Get(); dbErr == nil {
+			body, _ := json.Marshal(response)
+			_ = db.InsertRequestLog(zdb.LogEntry{
+				ID:           requestID,
+				Method:       r.Method,
+				Path:         "/query",
+				Status:       status,
+				ResponseTime: time.Since(started).Milliseconds(),
+				RequestBody:  string(rawBody),
+				ResponseBody: string(body),
+				IP:           ip,
+				UserAgent:    userAgent,
+				Stage:        "completed",
+			})
+			_ = db.IncrementDailyRequestCount()
+		}
+	}
+
 	if strings.TrimSpace(req.Title) == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"code": 1, "message": "题干为空"})
+		payload := map[string]any{"code": 1, "message": "题干为空"}
+		logQuery(http.StatusOK, payload)
+		writeJSON(w, http.StatusOK, payload)
 		return
+	}
+
+	logAndWrite := func(payload map[string]any) {
+		logQuery(http.StatusOK, payload)
+		writeJSON(w, http.StatusOK, payload)
 	}
 
 	db, err := s.store.Get()
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"code": 1, "message": "题库尚未就绪，请稍后重试"})
+		logAndWrite(map[string]any{"code": 1, "message": "题库尚未就绪，请稍后重试"})
 		return
 	}
 	hits, err := db.FindByQuestion(req.Title, req.Options)
@@ -198,29 +230,29 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 		if s.log != nil {
 			s.log.Printf("ocs: 查询失败: %v", err)
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"code": 1, "message": "题库查询失败"})
+		logAndWrite(map[string]any{"code": 1, "message": "题库查询失败"})
 		return
 	}
 	if len(hits) == 0 {
 		if s.answer == nil {
-			writeJSON(w, http.StatusOK, map[string]any{"code": 1, "message": "题库中没有这道题"})
+			logAndWrite(map[string]any{"code": 1, "message": "题库中没有这道题"})
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 150*time.Second)
 		defer cancel()
-		answer, savedID, err := s.answer.Answer(ctx, req.Title, req.Options, req.Type)
+		answer, savedID, err := s.answer.Answer(ctx, req.Title, req.Options, req.Type, req.Images)
 		if err != nil {
 			if s.log != nil {
 				s.log.Printf("ocs: AI 作答失败: %v", err)
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"code": 1, "message": "AI 作答失败：" + err.Error()})
+			logAndWrite(map[string]any{"code": 1, "message": "AI 作答失败：" + err.Error()})
 			return
 		}
 		if strings.TrimSpace(answer) == "" {
-			writeJSON(w, http.StatusOK, map[string]any{"code": 1, "message": "AI 没有给出答案"})
+			logAndWrite(map[string]any{"code": 1, "message": "AI 没有给出答案"})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		logAndWrite(map[string]any{
 			"code": 0,
 			"data": map[string]any{
 				"id":                    savedID,
@@ -246,11 +278,40 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 		"is_ai":                 best.IsAI,
 		"is_pending_correction": best.IsPendingCorrection,
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"code": 0,
-		"data": data,
+	logAndWrite(map[string]any{
+		"code":    0,
+		"data":    data,
 		"message": fmt.Sprintf("题库命中（共 %d 条）", len(hits)),
 	})
+}
+
+// newRequestID returns a random id for one logged request.
+func newRequestID() string {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return fmt.Sprintf("req-%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(buf)
+}
+
+// clientInfo extracts the caller's address for the log row.
+func clientInfo(r *http.Request) (string, string) {
+	ip := r.Header.Get("X-Forwarded-For")
+	if ip == "" {
+		ip = r.Header.Get("X-Real-Ip")
+	}
+	if ip == "" {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err == nil {
+			ip = host
+		} else {
+			ip = r.RemoteAddr
+		}
+	}
+	if idx := strings.Index(ip, ","); idx >= 0 {
+		ip = strings.TrimSpace(ip[:idx])
+	}
+	return ip, r.UserAgent()
 }
 
 func writeJSON(w http.ResponseWriter, code int, body any) {

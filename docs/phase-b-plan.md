@@ -139,6 +139,30 @@ OCS 未命中题库时，现在会调用已配置的模型作答，并把答案�
 | 未配置模型 | `code 1`，`尚未配置可用的答题模型` |
 | 模型地址不通 | `code 1`，连接被拒绝的具体错误 |
 
+### B9 + B10（2.11.0）
+
+**B9 请求记录**：`/query` 每次调用都写入 `RequestLogs` 并累加 `DailyRequestCounts`。
+
+- `internal/zdb/requestlog.go`：插入（含 1000 条上限裁剪）、按 LogId 倒序读取、清空、按天计数
+- 字段名与前端映射一致（`request_body` / `response_time` / `user_agent` 等 snake_case，
+  `timestamp` 为 RFC3339 字符串）
+- 新增命令：`get_request_logs`、`clear_request_logs`、`get_daily_request_counts`
+- 自举 schema 里补上这两张表，纯 Web 部署也有
+
+实测：三次命中 + 一次未命中后，`get_request_logs` 返回 4 条（含 IP、UA、请求体、
+响应体、耗时），`get_daily_request_counts` 返回当天计数 4，`clear_request_logs` 后清空。
+
+**B10 图片题**：OCS 的 `images` 字段现在会传给视觉模型。
+
+- 模型选择：有图片时只在 `category=vision` 或 `hasVision=true` 的模型里挑，
+  找不到给出「图片题需要视觉模型」的明确提示
+- 内容编码：OpenAI 用 `image_url`（自动补 `data:image/png;base64,` 前缀），
+  Anthropic 用 `image` 块（解析 media type）
+- `ai` 包的匿名结构体改成了具名类型（`Platform` / `AIModel`），避免类型不兼容
+
+实测（mock 服务按是否收到图片返回不同答案）：纯文本题走文本模型，图片题走视觉模型，
+两者答案不同且都正确入库。
+
 ## 待办（后续批次）
 
 | 批次 | 状态 | 说明 |
@@ -149,10 +173,10 @@ OCS 未命中题库时，现在会调用已配置的模型作答，并把答案�
 | B6 模型配置 | ✅ 2.8.0 | Web 独立加密存储 + 令牌化密钥 |
 | B7 OCS 题库服务 | ✅ 2.9.0 | `/query` 题库命中 |
 | B8 OCS AI 兜底 | ✅ 2.10.0 | 未命中调用模型并入库 |
+| B9 请求记录 | ✅ 2.11.0 | `RequestLogs` + 每日计数 |
+| B10 图片题 | ✅ 2.11.0 | 视觉模型 + 多模态内容 |
 | B4 浏览器原生 | ⏳ 待做 | clipboard/opener 已降级，余下细节 |
 | B5 内嵌浏览器 | ⏳ 待做 | browser_* → 服务端 headless Chromium（最大风险） |
-| B9 请求记录 | ⏳ 待做 | `/query` 写入 RequestLogs 表，界面显示请求列表 |
-| B10 图片题 | ⏳ 待做 | `images` 字段透传给视觉模型 |
 
 ## 与桌面版的差异（有意为之）
 

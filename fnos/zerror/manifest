@@ -1,5 +1,5 @@
 ﻿appname=zerror
-version=2.10.0
+version=2.11.0
 display_name=ZError 题库
 desc=支持 OCS 网课助手的 AI 题库软件。原生飞牛应用：在飞牛桌面窗口内直接使用完整的 ZError 界面，可配置 AI 模型、管理本地题库并启动答题服务。
 source=thirdparty
@@ -10,4 +10,4 @@ desktop_uidir=ui
 desktop_applaunchname=zerror.main
 ctl_stop=true
 os_min_version=1.1.3100
-changelog=2.10.0：OCS 未命中题库时调用已配置的 AI 模型作答，答案自动存入题库；支持 OpenAI 兼容与 Anthropic 协议。
+changelog=2.11.0：OCS 请求写入请求记录（界面可见 IP、UA、耗时、请求/响应体）；图片题自动选用视觉模型，多模态内容按 OpenAI / Anthropic 协议编码。

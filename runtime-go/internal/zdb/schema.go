@@ -47,6 +47,28 @@ CREATE TABLE IF NOT EXISTS QuestionPracticeHistory (
   CreateTime DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS RequestLogs (
+  LogId INTEGER PRIMARY KEY AUTOINCREMENT,
+  RequestId TEXT NOT NULL,
+  Timestamp TEXT NOT NULL,
+  Method TEXT NOT NULL,
+  Path TEXT NOT NULL,
+  Status INTEGER,
+  ResponseTime INTEGER,
+  RequestBody TEXT,
+  ResponseBody TEXT,
+  Headers TEXT,
+  Ip TEXT,
+  UserAgent TEXT,
+  Stage TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_request_logs_request_id ON RequestLogs(RequestId);
+
+CREATE TABLE IF NOT EXISTS DailyRequestCounts (
+  Day TEXT PRIMARY KEY,
+  Count INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS QuestionSearchText (
   Id INTEGER PRIMARY KEY,
   MatchTitle TEXT NOT NULL,

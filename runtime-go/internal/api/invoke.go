@@ -128,6 +128,15 @@ func dispatch(h *Handler, db *zdb.DB, cmd string, a map[string]any) (any, error)
 		return nil, nil
 	case "list_study_subjects", "get_study_subjects":
 		return []any{}, nil
+	case "get_request_logs":
+		return db.LoadRequestLogs(int(i64(a, "limit", 0)))
+	case "clear_request_logs":
+		if err := db.ClearRequestLogs(); err != nil {
+			return nil, err
+		}
+		return "ok", nil
+	case "get_daily_request_counts":
+		return db.DailyRequestCounts()
 	case "get_server_status":
 		if h.ocs == nil {
 			return map[string]any{"running": false, "port": nil, "url": nil}, nil
