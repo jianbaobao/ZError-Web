@@ -13,11 +13,13 @@ import (
 	"syscall"
 	"time"
 
+	"zerror-fnos/internal/api"
 	"zerror-fnos/internal/auth"
 	"zerror-fnos/internal/config"
 	"zerror-fnos/internal/gateway"
 	"zerror-fnos/internal/logx"
 	"zerror-fnos/internal/supervisor"
+	"zerror-fnos/internal/zdb"
 )
 
 // Run dispatches the command line. It always returns a process exit code.
@@ -112,6 +114,10 @@ func runService(version string) int {
 	}
 
 	handler := gateway.New(cfg, store, log, sup.VNCAddr())
+	zstore := zdb.NewStore(cfg.Home())
+	handler.SetAPI(api.New(zstore, log))
+	defer zstore.Close()
+	log.Printf("api: 已挂载 /api（数据库 %s，首次访问时自动打开）", zstore.Path())
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 20 * time.Second,

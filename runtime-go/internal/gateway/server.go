@@ -25,6 +25,7 @@ type Server struct {
 	vncAddr    string
 	webRoot    string
 	uploadPath string
+	api        http.Handler
 }
 
 // New builds the HTTP handler.
@@ -40,6 +41,31 @@ func New(cfg *config.Config, store *auth.Store, log *logx.Logger, vncAddr string
 	}
 	s.routes()
 	return s
+}
+
+// SetAPI attaches the JSON API handler (/api/*). It must be called before the
+// server starts serving.
+func (s *Server) SetAPI(h http.Handler) {
+	s.api = h
+	if h == nil {
+		return
+	}
+	s.mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.gatewayRequest(r) && !s.authed(r) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		h.ServeHTTP(w, r)
+	}))
+	if s.cfg.Prefix != "" {
+		s.mux.Handle(s.cfg.Prefix+"/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !s.gatewayRequest(r) && !s.authed(r) {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			http.StripPrefix(s.cfg.Prefix, h).ServeHTTP(w, r)
+		}))
+	}
 }
 
 // ServeHTTP implements http.Handler.

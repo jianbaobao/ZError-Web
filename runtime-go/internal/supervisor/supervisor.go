@@ -139,23 +139,27 @@ const xkbSharedDir = "/tmp/.zx"
 
 // linkXkbcomp exposes the bundled keymap compiler at the path the patched
 // Xvfb binary looks for.
+//
+// The link is shared by every ZError installation on the host, and each bundle
+// ships an identical xkbcomp. If another user's instance owns the link, reuse
+// it instead of failing: replacing it would break the other instance.
 func (s *Supervisor) linkXkbcomp() error {
-	if err := os.MkdirAll(xkbSharedDir, 0o777); err != nil {
+	if err := os.MkdirAll(xkbSharedDir, 0o1777); err != nil {
 		return err
 	}
-	_ = os.Chmod(xkbSharedDir, 0o777)
+	_ = os.Chmod(xkbSharedDir, 0o1777)
 
-	target := filepath.Join(s.cfg.Root, "bin", "xkbcomp")
 	link := filepath.Join(xkbSharedDir, "xkbcomp")
-	if cur, err := os.Readlink(link); err == nil && cur == target {
+	target := filepath.Join(s.cfg.Root, "bin", "xkbcomp")
+
+	if info, err := os.Stat(link); err == nil && info.Mode()&0o111 != 0 {
+		// An executable xkbcomp is already in place; it is compatible.
 		return nil
 	}
-	_ = os.Remove(link) // stale entry from another install/version
+	_ = os.Remove(link)
 	if err := os.Symlink(target, link); err != nil {
 		return err
 	}
-	// The link target may be root-owned; chmod failure is harmless because the
-	// bundled xkbcomp is already executable.
 	_ = os.Chmod(link, 0o755)
 	return nil
 }

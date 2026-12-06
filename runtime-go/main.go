@@ -1,4 +1,4 @@
-// Package main implements zerror-fnos: the native fnOS/Linux adapter for ZError.
+﻿// Package main implements zerror-fnos: the native fnOS/Linux adapter for ZError.
 //
 // It replaces the previous Python gateway + shell supervisor with a single
 // statically linked Go binary that owns the whole runtime:
@@ -21,7 +21,7 @@ import (
 )
 
 // version is injected at build time with -ldflags "-X main.version=...".
-var version = "2.4.0"
+var version = "2.4.1"
 
 func main() {
 	os.Exit(cli.Run(version, os.Args[1:]))
