@@ -153,6 +153,12 @@ func dispatch(h *Handler, db *zdb.DB, cmd string, a map[string]any) (any, error)
 		return db.ListStudyTimelineSummaries(i64(a, "subject_id", 0), int(i64(a, "limit", 0)))
 	case "list_study_activity_between":
 		return db.ListStudyActivityBetween(i64(a, "subject_id", 0), i64(a, "start_ms", 0), i64(a, "end_ms", 0))
+	case "apply_study_progress":
+		return db.ApplyStudyProgress(i64(a, "subject_id", 0), progressUpdates(a["updates"]))
+	case "merge_study_subjects":
+		return db.MergeStudySubjects(i64(a, "target_id", 0), i64slice(a, "source_ids"))
+	case "split_study_subject":
+		return db.SplitStudySubject(i64(a, "subject_id", 0), splitParts(a["parts"]))
 	case "list_question_knowledge":
 		return db.ListQuestionKnowledge(i64slice(a, "question_ids"))
 	case "link_questions_to_node":
@@ -267,6 +273,116 @@ func toI64(v any, def int64) int64 {
 		}
 	}
 	return def
+}
+
+// progressUpdates decodes the review payload.
+func progressUpdates(raw any) []zdb.ProgressUpdate {
+	list, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]zdb.ProgressUpdate, 0, len(list))
+	for _, item := range list {
+		obj, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		var update zdb.ProgressUpdate
+		for _, alias := range []string{"id", "node_id", "nodeId"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				n := toI64(v, 0)
+				update.ID = &n
+				break
+			}
+		}
+		for _, alias := range []string{"name", "node_name", "nodeName"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				if s, ok := v.(string); ok {
+					update.Name = &s
+					break
+				}
+			}
+		}
+		for _, alias := range []string{"forgetting_stage", "forgettingStage"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				n := int(toI64(v, 0))
+				update.ForgettingStage = &n
+				break
+			}
+		}
+		for _, alias := range []string{"last_reviewed_at", "lastReviewedAt"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				if s, ok := v.(string); ok {
+					update.LastReviewedAt = &s
+					break
+				}
+			}
+		}
+		if v, ok := obj["mastery"]; ok && v != nil {
+			n := int(toI64(v, 0))
+			update.Mastery = &n
+		}
+		if v, ok := obj["quality"]; ok && v != nil {
+			if s, ok := v.(string); ok {
+				update.Quality = &s
+			}
+		}
+		if v, ok := obj["kind"]; ok && v != nil {
+			if s, ok := v.(string); ok {
+				update.Kind = &s
+			}
+		}
+		if v, ok := obj["remembered"]; ok && v != nil {
+			if b, ok := v.(bool); ok {
+				update.Remembered = &b
+			}
+		}
+		for _, alias := range []string{"days_ago", "daysAgo"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				if f, ok := v.(float64); ok {
+					update.DaysAgo = &f
+					break
+				}
+			}
+		}
+		out = append(out, update)
+	}
+	return out
+}
+
+// splitParts decodes the split payload.
+func splitParts(raw any) []zdb.SplitPart {
+	list, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]zdb.SplitPart, 0, len(list))
+	for _, item := range list {
+		obj, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		var part zdb.SplitPart
+		part.Name = str(obj, "name")
+		for _, alias := range []string{"description"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				if s, ok := v.(string); ok {
+					part.Description = &s
+				}
+			}
+		}
+		for _, alias := range []string{"node_ids", "nodeIds"} {
+			if v, ok := obj[alias]; ok && v != nil {
+				if list, ok := v.([]any); ok {
+					for _, entry := range list {
+						part.NodeIDs = append(part.NodeIDs, toI64(entry, 0))
+					}
+				}
+			}
+		}
+		out = append(out, part)
+	}
+	return out
 }
 
 // nodeInputs decodes a graph node list from the command args.

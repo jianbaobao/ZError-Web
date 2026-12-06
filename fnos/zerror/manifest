@@ -1,5 +1,5 @@
 ﻿appname=zerror
-version=2.14.0
+version=2.15.0
 display_name=ZError 题库
 desc=支持 OCS 网课助手的 AI 题库软件。原生飞牛应用：在飞牛桌面窗口内直接使用完整的 ZError 界面，可配置 AI 模型、管理本地题库并启动答题服务。
 source=thirdparty
@@ -10,4 +10,4 @@ desktop_uidir=ui
 desktop_applaunchname=zerror.main
 ctl_stop=true
 os_min_version=1.1.3100
-changelog=2.14.0：知识图谱可写——新增 set_study_graph / patch_study_graph（增删改节点与连线），并补齐学习活动、热力图与时间线摘要读取；科目页可显示完整图谱。
+changelog=2.15.0：学习功能补齐——新增复习推进 apply_study_progress（按遗忘曲线更新掌握度并记录学习/复习活动）、科目合并 merge_study_subjects 与拆分 split_study_subject。
