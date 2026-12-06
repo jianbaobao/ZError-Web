@@ -127,7 +127,28 @@ func dispatch(h *Handler, db *zdb.DB, cmd string, a map[string]any) (any, error)
 	case "secure_cleanup_legacy":
 		return nil, nil
 	case "list_study_subjects", "get_study_subjects":
-		return []any{}, nil
+		return db.ListStudySubjects()
+	case "create_study_subject":
+		return db.CreateStudySubject(str(a, "name"), str(a, "description"))
+	case "rename_study_subject":
+		return db.RenameStudySubject(i64(a, "id", 0), optStr(a, "name"), optStr(a, "description"))
+	case "delete_study_subject":
+		if err := db.DeleteStudySubject(i64(a, "id", 0)); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	case "get_study_graph":
+		return db.GetStudyGraph(i64(a, "subject_id", 0))
+	case "list_question_knowledge":
+		return db.ListQuestionKnowledge(i64slice(a, "question_ids"))
+	case "link_questions_to_node":
+		return db.LinkQuestionsToNode(i64slice(a, "question_ids"), i64(a, "node_id", 0))
+	case "unlink_question_knowledge":
+		return nil, db.UnlinkQuestionKnowledge(i64(a, "question_id", 0), optI64(a, "node_id"))
+	case "list_node_questions":
+		return db.ListNodeQuestions(i64(a, "node_id", 0))
+	case "list_subject_questions":
+		return db.ListSubjectQuestions(i64(a, "subject_id", 0))
 	case "get_request_logs":
 		return db.LoadRequestLogs(int(i64(a, "limit", 0)))
 	case "clear_request_logs":

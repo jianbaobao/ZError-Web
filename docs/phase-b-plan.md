@@ -180,6 +180,30 @@ OCS 未命中题库时，现在会调用已配置的模型作答，并把答案�
 实测（mock 服务按是否收到图片返回不同答案）：纯文本题走文本模型，图片题走视觉模型，
 两者答案不同且都正确入库。
 
+### B11（2.13.0）科目 / 知识图谱
+
+「科目」页面之前是空的（`list_study_subjects` 返回 `[]`），现在接通了。
+
+- `internal/zdb/study.go`
+  - **移植了 ZError 的遗忘曲线模型**：`forgetting_strength_days`（0.5/1/2/4/7/15/30 天）、
+    `lapse_forgetting`（逐级衰减 + `exp(-days/strength)`）、`node_retention`、
+    `rolled_node_retention`（子节点留存率向上卷）、`progress_from_memory`，
+    进度算法与桌面版一致
+  - 科目：`ListStudySubjects` / `CreateStudySubject` / `RenameStudySubject` / `DeleteStudySubject`
+  - 图谱：`GetStudyGraph`（subject + nodes + edges）
+  - 题目关联：`ListQuestionKnowledge` / `LinkQuestionsToNode` /
+    `UnlinkQuestionKnowledge` / `ListNodeQuestions` / `ListSubjectQuestions`
+- 自举 schema 补上 `StudySubjects`、`StudyGraphNodes`、`StudyGraphEdges`、
+  `StudyActivity`、`StudyTimelineSummary` 五张表
+- 删除科目时级联清理节点、边、活动、时间线摘要与题目关联
+
+实测：创建「高等数学」→ 改名 → 读图谱 → 删除，全部正确；
+界面「科目」页显示真实科目列表（线性代数 / 概率论，各 0 个知识点）、
+时间线面板与「让 Agent 绘制」提示。
+
+**尚未接通**：图谱编辑（`set_study_graph` / `patch_study_graph`）、
+学习活动与时间线（`list_study_activity` 等）、遗忘复习（`apply_study_progress`）。
+
 ## 待办（后续批次）
 
 | 批次 | 状态 | 说明 |
@@ -190,8 +214,11 @@ OCS 未命中题库时，现在会调用已配置的模型作答，并把答案�
 | B6 模型配置 | ✅ 2.8.0 | Web 独立加密存储 + 令牌化密钥 |
 | B7 OCS 题库服务 | ✅ 2.9.0 | `/query` 题库命中 |
 | B8 OCS AI 兜底 | ✅ 2.10.0 | 未命中调用模型并入库 |
-| B9 请求记录 | ✅ 2.11.0 | `RequestLogs` + 每日计数 |
+| B9 请求记录 | ✅ 2.11.1 / 2.12.0 | 日志表 + SSE + CORS 预检修复 |
 | B10 图片题 | ✅ 2.11.0 | 视觉模型 + 多模态内容 |
+| B11 科目/知识图谱 | ✅ 2.13.0 | 科目 CRUD + 图谱读取 + 题目关联 |
+| B12 图谱编辑 | ⏳ 待做 | `set_study_graph` / `patch_study_graph` |
+| B13 学习活动/时间线 | ⏳ 待做 | `list_study_activity`、heatmap、时间线摘要 |
 | B4 浏览器原生 | ⏳ 待做 | clipboard/opener 已降级，余下细节 |
 | B5 内嵌浏览器 | ⏳ 待做 | browser_* → 服务端 headless Chromium（最大风险） |
 
