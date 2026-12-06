@@ -1,0 +1,192 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"zerror-fnos/internal/zdb"
+)
+
+// dispatch routes one command to the matching zdb method. Every handler returns
+// the same shape ZError's Rust command returns.
+func dispatch(db *zdb.DB, cmd string, a map[string]any) (any, error) {
+	switch cmd {
+	// ---- folders ----
+	case "get_folders":
+		return db.GetFoldersJSON()
+	case "add_folder":
+		return db.AddFolder(str(a, "name"), i64(a, "parent_id", 0))
+	case "rename_folder":
+		if err := db.RenameFolder(i64(a, "id", 0), str(a, "new_name")); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	case "delete_folder":
+		return nil, db.DeleteFolderEx(i64(a, "id", 0), boolv(a, "delete_questions", false))
+	case "move_folder":
+		return nil, db.MoveFolder(i64(a, "id", 0), i64(a, "parent_id", 0))
+	case "get_folder_path":
+		return db.GetFolderPath(i64(a, "folder_id", 0))
+	case "get_folder_stats":
+		return db.GetFolderStats()
+	case "get_folder_question_count":
+		return db.FolderQuestionCount(i64(a, "folder_id", 0))
+
+	// ---- questions: read ----
+	case "get_ai_responses":
+		return db.GetAIResponses(optI64(a, "folder_id"))
+	case "get_paginated_questions":
+		return db.GetPaginatedQuestions(zdb.PaginatedQuery{
+			FolderID:          optI64(a, "folder_id"),
+			PendingCorrection: boolv(a, "pending_correction_only", false),
+			Page:              int(i64(a, "page", 1)),
+			PageSize:          int(i64(a, "page_size", 50)),
+			SortOrder:         str(a, "sort_order"),
+			Importance:        optInt(a, "importance"),
+			Mastery:           optInt(a, "mastery"),
+			Difficulty:        optInt(a, "difficulty"),
+		})
+	case "get_questions_recursive":
+		return db.GetQuestionsRecursive(i64(a, "folder_id", 0))
+	case "get_pending_correction_questions":
+		return db.PendingQuestions()
+	case "get_pending_correction_question_count":
+		return db.PendingCount()
+	case "get_questions_by_ids":
+		return db.GetQuestionsByIDs(i64slice(a, "ids"))
+	case "get_question_metric_stats":
+		return db.GetMetricStats(optI64(a, "folder_id"), boolv(a, "pending_correction_only", false))
+	case "search_questions_fuzzy":
+		res, err := db.SearchQuestions(str(a, "keyword"), optI64(a, "folder_id"),
+			boolv(a, "pending_correction_only", false), 1, 100000, false)
+		if err != nil {
+			return nil, err
+		}
+		return res.Items, nil
+	case "search_questions_page":
+		return db.SearchQuestions(str(a, "keyword"), optI64(a, "folder_id"),
+			boolv(a, "pending_correction_only", false),
+			int(i64(a, "page", 1)), int(i64(a, "page_size", 50)),
+			str(a, "sort_order") == "asc")
+
+	// ---- questions: write ----
+	case "add_question":
+		row, err := db.AddQuestionFull(
+			str(a, "content"), optStr(a, "options"), optStr(a, "answer"), optStr(a, "question_type"),
+			i64(a, "folder_id", 0), boolv(a, "is_ai", false),
+			int(i64(a, "importance", 0)), int(i64(a, "mastery", 0)), int(i64(a, "difficulty", 0)),
+		)
+		if err != nil {
+			return nil, err
+		}
+		return row, nil
+	case "update_question":
+		return nil, db.UpdateQuestionPatch(i64(a, "id", 0), a)
+	case "delete_question":
+		return nil, db.DeleteQuestion(i64(a, "id", 0))
+	case "delete_questions":
+		return nil, db.DeleteQuestions(i64slice(a, "ids"))
+	case "clear_folder_questions":
+		return nil, db.ClearFolderQuestions(i64(a, "id", 0))
+	case "set_question_pending_correction":
+		return nil, db.SetPending(i64(a, "id", 0), boolv(a, "pending", false))
+	case "move_question":
+		return nil, db.MoveQuestion(i64(a, "question_id", 0), i64(a, "target_folder_id", 0))
+	case "copy_question":
+		return nil, db.CopyQuestion(i64(a, "question_id", 0), i64(a, "target_folder_id", 0))
+
+	default:
+		return nil, fmt.Errorf("%w: 未实现命令 %s", zdb.ErrInvalid, cmd)
+	}
+}
+
+// ---- argument helpers ----
+
+func str(a map[string]any, key string) string {
+	if v, ok := a[key]; ok && v != nil {
+		if s, ok := v.(string); ok {
+			return s
+		}
+	}
+	return ""
+}
+
+func optStr(a map[string]any, key string) *string {
+	if v, ok := a[key]; ok && v != nil {
+		if s, ok := v.(string); ok {
+			return &s
+		}
+	}
+	return nil
+}
+
+func i64(a map[string]any, key string, def int64) int64 {
+	if v, ok := a[key]; ok && v != nil {
+		return toI64(v, def)
+	}
+	return def
+}
+
+func optI64(a map[string]any, key string) *int64 {
+	if v, ok := a[key]; ok && v != nil {
+		n := toI64(v, 0)
+		return &n
+	}
+	return nil
+}
+
+func optInt(a map[string]any, key string) *int {
+	if v, ok := a[key]; ok && v != nil {
+		n := int(toI64(v, 0))
+		return &n
+	}
+	return nil
+}
+
+func boolv(a map[string]any, key string, def bool) bool {
+	if v, ok := a[key]; ok && v != nil {
+		if b, ok := v.(bool); ok {
+			return b
+		}
+	}
+	return def
+}
+
+func toI64(v any, def int64) int64 {
+	switch n := v.(type) {
+	case float64:
+		return int64(n)
+	case int64:
+		return n
+	case int:
+		return int64(n)
+	case json.Number:
+		i, err := n.Int64()
+		if err != nil {
+			return def
+		}
+		return i
+	case string:
+		var out int64
+		if _, err := fmt.Sscan(n, &out); err == nil {
+			return out
+		}
+	}
+	return def
+}
+
+func i64slice(a map[string]any, key string) []int64 {
+	raw, ok := a[key]
+	if !ok || raw == nil {
+		return nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]int64, 0, len(list))
+	for _, item := range list {
+		out = append(out, toI64(item, 0))
+	}
+	return out
+}

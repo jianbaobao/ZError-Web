@@ -60,9 +60,22 @@ func (s *Store) Get() (*DB, error) {
 		s.last = err
 		return nil, err
 	}
+	if !db.schemaReady() {
+		_ = db.Close()
+		s.last = fmt.Errorf("ZError 数据库尚未初始化完成")
+		return nil, s.last
+	}
 	s.db = db
 	s.last = nil
 	return db, nil
+}
+
+// schemaReady reports whether ZError has created its tables yet.
+func (d *DB) schemaReady() bool {
+	var n int
+	err := d.sql.QueryRow(
+		"SELECT COUNT(1) FROM sqlite_master WHERE type='table' AND name='Folders'").Scan(&n)
+	return err == nil && n > 0
 }
 
 // Path reports the database location (whether or not it exists yet).

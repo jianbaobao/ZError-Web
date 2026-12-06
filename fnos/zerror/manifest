@@ -1,5 +1,5 @@
 ﻿appname=zerror
-version=2.4.1
+version=2.4.2
 display_name=ZError 题库
 desc=支持 OCS 网课助手的 AI 题库软件。原生飞牛应用：在飞牛桌面窗口内直接使用完整的 ZError 界面，可配置 AI 模型、管理本地题库并启动答题服务。
 source=thirdparty
@@ -10,4 +10,4 @@ desktop_uidir=ui
 desktop_applaunchname=zerror.main
 ctl_stop=true
 os_min_version=1.1.3100
-changelog=2.4.1：新增 /api 题库 HTTP 接口（文件夹/题目增删改查 + 搜索），Go 侧内置 ZError 的 SQL 索引函数；适配层仍为单二进制。
+changelog=2.4.2：新增 /api/invoke 命令分发接口，可直接替代 Tauri invoke 调用题库全部命令（文件夹/题目增删改查、递归、搜索、统计、移动/复制）。
